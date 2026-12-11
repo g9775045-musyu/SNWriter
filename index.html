@@ -1,0 +1,3653 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>학부모(보호자)용 가정통신문 자동 생성기</title>
+
+    <!-- Tailwind CSS CDN: 별도 설치 없이 유틸리티 클래스로 깔끔한 화면을 구성합니다. -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: 기본 UI(Noto Sans KR) + 가정통신문용 무료 안심 폰트(나눔고딕, 나눔명조, 고운돋움) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Nanum+Gothic:wght@400;700;800&family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+
+    <!-- KERIS 학교안심폰트 (SIL OFL 무료 상업적 이용 가능) -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/fonts-archive/HakgyoansimDunggeunmiso/HakgyoansimDunggeunmiso.css" type="text/css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/fonts-archive/HakgyoansimAllimjang/HakgyoansimAllimjang.css" type="text/css">
+
+    <!-- 인쇄 모드별 @page 여백을 자바스크립트에서 동적으로 바꾸기 위한 전용 스타일 태그 -->
+    <style id="dynamicPageStyle">@page { size: A4 portrait; margin: 7mm 10mm; }</style>
+
+    <style>
+        /* 전체 기본 글꼴 설정 */
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+        }
+
+        /* 빈칸일 때 표시되는 '확인필요' 강조 스타일 (화면 미리보기용) */
+        .needs-check {
+            color: #dc2626;
+            font-weight: 700;
+            background-color: #fef2f2;
+            padding: 0 4px;
+            border-radius: 4px;
+        }
+
+        /*
+         * [2단계 개선] A4 실제 폭 고정 뷰포트 (화면 미리보기와 실제 인쇄 줄바꿈 일치화)
+         * - 바깥 #paperViewport가 화면 크기에 맞춰 높이를 조절하고,
+         * - 안쪽 #newsletterPaper는 A4 인쇄 폭(718px ≒ 190mm)을 고정 유지하며 좁은 화면에서는 비율 그대로 축소됩니다.
+         */
+        .paper-viewport {
+            width: 100%;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .paper-sheet {
+            width: 718px;
+            max-width: none;
+            background: #ffffff;
+            color: #111111;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            transform-origin: top left;
+            position: relative;
+            --font-scale: 1;
+            --title1-size: 20px;
+            --title2-size: 14px;
+            --doc-font: 'Nanum Gothic', 'Noto Sans KR', sans-serif;
+            font-family: var(--doc-font);
+        }
+
+        /* A4 1장 예상 경계선 (화면 미리보기 전용 가이드, 인쇄 시 숨김) */
+        #a4BoundaryLine {
+            position: absolute;
+            left: 0;
+            right: 0;
+            border-top: 2px dashed rgba(245, 158, 11, 0.75);
+            pointer-events: none;
+            z-index: 20;
+        }
+        #a4BoundaryLine span {
+            position: absolute;
+            right: 10px;
+            top: -11px;
+            background: #fffbeb;
+            color: #b45309;
+            border: 1px solid #fcd34d;
+            border-radius: 9999px;
+            padding: 1px 8px;
+            font-size: 10px;
+            font-weight: 700;
+            font-family: 'Noto Sans KR', sans-serif;
+        }
+
+        /* 화면 미리보기에서 글자 크기 배율(--font-scale)을 실시간으로 반영 */
+        #newsletterPaper #previewTitle {
+            font-size: calc(var(--title1-size, 20px) * var(--font-scale));
+            line-height: 1.35;
+        }
+        #newsletterPaper #previewSubtitle {
+            font-size: calc(var(--title2-size, 14px) * var(--font-scale));
+            line-height: 1.4;
+        }
+        #newsletterPaper #previewGreeting {
+            font-size: calc(14.5px * var(--font-scale));
+            line-height: 1.6;
+        }
+        #newsletterPaper #previewInfoList {
+            font-size: calc(13px * var(--font-scale));
+            line-height: 1.5;
+        }
+        #newsletterPaper .print-compact-reply-body {
+            font-size: calc(12.5px * var(--font-scale));
+            line-height: 1.5;
+        }
+        #newsletterPaper #previewPromo {
+            font-size: calc(11.5px * var(--font-scale));
+            line-height: 1.45;
+        }
+
+        /* [화면 미리보기] A4 1장 맞춤 모드일 때 인쇄와 거의 같은 여백·크기로 반영 */
+        body.print-mode-1page #newsletterPaper {
+            padding: 19px 23px;
+        }
+        body.print-mode-1page #newsletterPaper #schoolHeaderWrapper {
+            margin-bottom: 8px;
+        }
+        body.print-mode-1page #newsletterPaper .print-compact-title {
+            margin-bottom: 8px;
+            padding-bottom: 5px;
+        }
+        body.print-mode-1page #newsletterPaper #previewTitle {
+            font-size: calc(var(--title1-size, 20px) * 0.9 * var(--font-scale));
+            line-height: 1.3;
+        }
+        body.print-mode-1page #newsletterPaper #previewSubtitle {
+            font-size: calc(var(--title2-size, 14px) * 0.9 * var(--font-scale));
+            line-height: 1.35;
+        }
+        body.print-mode-1page #newsletterPaper #previewGreeting {
+            font-size: calc(13px * var(--font-scale));
+            line-height: 1.46;
+            margin-bottom: 8px;
+        }
+        body.print-mode-1page #newsletterPaper .print-compact-list-wrap {
+            margin-bottom: 8px;
+        }
+        body.print-mode-1page #newsletterPaper #previewInfoList {
+            font-size: calc(11.8px * var(--font-scale));
+            line-height: 1.38;
+        }
+        body.print-mode-1page #newsletterPaper .print-compact-sign {
+            margin-bottom: 8px;
+        }
+        body.print-mode-1page #newsletterPaper .print-compact-cut {
+            margin-top: 6px;
+            margin-bottom: 6px;
+        }
+        body.print-mode-1page #newsletterPaper .print-compact-reply {
+            padding: 8px 12px;
+        }
+        body.print-mode-1page #newsletterPaper .print-compact-reply-body {
+            font-size: calc(11.3px * var(--font-scale));
+            line-height: 1.38;
+        }
+
+        /* 2장 배당 모드일 때만 미리보기에서 2페이지 분리 안내선 표시 */
+        .page-break-badge {
+            display: none;
+        }
+        body.print-mode-2page .page-break-badge {
+            display: flex;
+        }
+
+        /* 학교장 직인 오버레이: '장' 글자 정중앙에 겹치며 흰 배경을 투명하게(multiply) 처리 */
+        .seal-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            max-width: none !important;
+            max-height: none !important;
+            pointer-events: none;
+            user-select: none;
+            mix-blend-mode: multiply;
+            object-fit: contain;
+            z-index: 10;
+        }
+
+        /* 인쇄 시 각 페이지마다 상하좌우 외곽 테두리를 그려주는 전용 프레임 (화면에서는 숨김) */
+        #printPageFrame {
+            display: none;
+        }
+
+        /* 안내 내용(인사말) 리치 편집창 (텍스트 + 표 + 캡처 이미지 붙여넣기 겸용) */
+        .greeting-editor {
+            min-height: 7.5rem;
+            max-height: 22rem;
+            overflow-y: auto;
+            word-break: break-word;
+        }
+        .greeting-editor:empty::before {
+            content: attr(data-placeholder);
+            color: #94a3b8;
+            pointer-events: none;
+            display: block;
+        }
+
+        /* 안내 내용에 붙여넣거나 삽입한 표의 공통 스타일 */
+        .newsletter-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 0.5rem 0;
+            font-size: 0.92em;
+            line-height: 1.42;
+            background-color: #ffffff;
+            color: #111111;
+        }
+        .newsletter-table th,
+        .newsletter-table td {
+            border: 1px solid #334155;
+            padding: 0.35rem 0.5rem;
+            text-align: left;
+            vertical-align: middle;
+            word-break: break-word;
+        }
+        .newsletter-table th,
+        .newsletter-table thead td {
+            background-color: #f1f5f9;
+            font-weight: 700;
+            text-align: center;
+        }
+        body.print-mode-1page #newsletterPaper .newsletter-table {
+            margin: 0.35rem 0;
+            font-size: 0.9em;
+            line-height: 1.35;
+        }
+        body.print-mode-1page #newsletterPaper .newsletter-table th,
+        body.print-mode-1page #newsletterPaper .newsletter-table td {
+            padding: 0.22rem 0.4rem;
+        }
+
+        /* 안내 내용에 삽입된 캡처/첨부 이미지 공통 스타일 */
+        .newsletter-inline-img {
+            display: block;
+            max-width: 100%;
+            height: auto;
+            margin: 0.5rem auto;
+            border-radius: 4px;
+        }
+        .greeting-editor img.newsletter-inline-img {
+            cursor: pointer;
+            transition: outline 0.15s ease;
+        }
+        .greeting-editor img.selected-inline-img {
+            outline: 2px solid #4f46e5;
+            outline-offset: 2px;
+        }
+
+        /* ================= 인쇄 전용 스타일 (@media print) ================= */
+        @media print {
+            body {
+                background: #ffffff !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+
+            /* 인쇄 시 모든 페이지의 상하좌우 외곽 테두리 고정 출력 */
+            #printPageFrame {
+                display: block !important;
+                position: fixed !important;
+                top: 0 !important;
+                left: 0 !important;
+                right: 0 !important;
+                bottom: 0 !important;
+                border: 1.5px solid #111111 !important;
+                pointer-events: none !important;
+                box-sizing: border-box !important;
+                z-index: 9999 !important;
+            }
+
+            /* 입력 패널, 상단 바, 버튼, 모달, A4 경계 가이드선 등 인쇄에 불필요한 요소 모두 숨김 */
+            .no-print {
+                display: none !important;
+            }
+
+            main,
+            main > div {
+                display: block !important;
+                max-width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+
+            .print-container {
+                width: 100% !important;
+                max-width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                box-shadow: none !important;
+                border: none !important;
+            }
+
+            /* 화면 축소 보기용 뷰포트 스타일 해제 */
+            .paper-viewport {
+                width: 100% !important;
+                height: auto !important;
+                overflow: visible !important;
+            }
+
+            .paper-sheet {
+                box-shadow: none !important;
+                border: none !important;
+                border-radius: 0 !important;
+                padding: 7mm 8mm !important;
+                margin: 0 !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                transform: none !important;
+                box-sizing: border-box !important;
+            }
+
+            #schoolHeaderWrapper {
+                margin-bottom: 12px !important;
+            }
+
+            #attachedHeaderImage,
+            #customHeaderImage {
+                width: 100% !important;
+                height: auto !important;
+                display: block !important;
+            }
+
+            .print-compact-title {
+                margin-bottom: 12px !important;
+                padding-bottom: 7px !important;
+            }
+
+            /* [공통 인쇄 기본 크기] */
+            #previewTitle {
+                font-size: calc(var(--title1-size, 20px) * var(--font-scale)) !important;
+                line-height: 1.35 !important;
+            }
+
+            #previewSubtitle {
+                font-size: calc(var(--title2-size, 14px) * var(--font-scale)) !important;
+                line-height: 1.4 !important;
+            }
+
+            #previewGreeting {
+                font-size: calc(14.5px * var(--font-scale)) !important;
+                line-height: 1.6 !important;
+                margin-bottom: 12px !important;
+            }
+
+            .newsletter-table {
+                border-collapse: collapse !important;
+                margin: 6px 0 !important;
+                page-break-inside: auto;
+                break-inside: auto;
+            }
+            .newsletter-table tr {
+                page-break-inside: avoid;
+                break-inside: avoid;
+            }
+            .newsletter-table th,
+            .newsletter-table td {
+                border: 1px solid #111111 !important;
+                padding: 4px 6px !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            body.print-mode-1page .newsletter-table th,
+            body.print-mode-1page .newsletter-table td {
+                padding: 2.5px 5px !important;
+                line-height: 1.3 !important;
+            }
+
+            .newsletter-inline-img {
+                max-width: 100% !important;
+                height: auto !important;
+                margin: 6px auto !important;
+                page-break-inside: avoid;
+                break-inside: avoid;
+            }
+
+            .print-compact-list-wrap {
+                margin-bottom: 14px !important;
+            }
+
+            #previewInfoList {
+                font-size: calc(13px * var(--font-scale)) !important;
+                line-height: 1.5 !important;
+            }
+
+            #previewInfoList li {
+                margin-bottom: 4px !important;
+                page-break-inside: avoid;
+                break-inside: avoid;
+            }
+
+            .print-compact-sign {
+                margin-bottom: 14px !important;
+            }
+
+            #previewDate {
+                font-size: calc(13px * var(--font-scale)) !important;
+            }
+
+            #previewPrincipal {
+                font-size: calc(17px * var(--font-scale)) !important;
+            }
+
+            #previewPromo {
+                font-size: calc(11.5px * var(--font-scale)) !important;
+                line-height: 1.4 !important;
+            }
+
+            .print-compact-cut {
+                margin-top: 10px !important;
+                margin-bottom: 10px !important;
+            }
+
+            .print-compact-reply {
+                padding: 12px 16px !important;
+            }
+
+            #previewReplyTitle {
+                font-size: calc(15px * var(--font-scale)) !important;
+                margin-bottom: 8px !important;
+            }
+
+            .print-compact-reply-body {
+                font-size: calc(12.5px * var(--font-scale)) !important;
+                line-height: 1.5 !important;
+            }
+
+            #previewReplyRecipient {
+                font-size: calc(14px * var(--font-scale)) !important;
+            }
+
+            /* [모드 1] A4 1장 맞춤 */
+            body.print-mode-1page #newsletterPaper {
+                zoom: var(--print-auto-zoom, 1);
+                padding: 5mm 6mm !important;
+            }
+            /* 파이어폭스 등 CSS zoom 미지원 브라우저를 위한 대체 축소 규칙 */
+            @supports not (zoom: 1) {
+                body.print-mode-1page #newsletterPaper {
+                    transform: scale(var(--print-auto-zoom, 1)) !important;
+                    transform-origin: top left !important;
+                    width: calc(100% / var(--print-auto-zoom, 1)) !important;
+                }
+            }
+            body.print-mode-1page #schoolHeaderWrapper {
+                margin-bottom: 6px !important;
+            }
+            body.print-mode-1page .print-compact-title {
+                margin-bottom: 6px !important;
+                padding-bottom: 4px !important;
+            }
+            body.print-mode-1page #previewTitle {
+                font-size: calc(var(--title1-size, 20px) * 0.9 * var(--font-scale)) !important;
+                line-height: 1.3 !important;
+            }
+            body.print-mode-1page #previewSubtitle {
+                font-size: calc(var(--title2-size, 14px) * 0.9 * var(--font-scale)) !important;
+                line-height: 1.35 !important;
+            }
+            body.print-mode-1page #previewGreeting {
+                font-size: calc(13px * var(--font-scale)) !important;
+                line-height: 1.46 !important;
+                margin-bottom: 7px !important;
+            }
+            body.print-mode-1page .print-compact-list-wrap {
+                margin-bottom: 8px !important;
+            }
+            body.print-mode-1page #previewInfoList {
+                font-size: calc(11.8px * var(--font-scale)) !important;
+                line-height: 1.38 !important;
+            }
+            body.print-mode-1page #previewInfoList li {
+                margin-bottom: 2px !important;
+            }
+            body.print-mode-1page .print-compact-sign {
+                margin-bottom: 7px !important;
+            }
+            body.print-mode-1page #previewDate {
+                font-size: calc(12px * var(--font-scale)) !important;
+            }
+            body.print-mode-1page #previewPrincipal {
+                font-size: calc(15.5px * var(--font-scale)) !important;
+            }
+            body.print-mode-1page #previewPromo {
+                font-size: calc(10.5px * var(--font-scale)) !important;
+                line-height: 1.35 !important;
+            }
+            body.print-mode-1page .print-compact-cut {
+                margin-top: 5px !important;
+                margin-bottom: 5px !important;
+            }
+            body.print-mode-1page .print-compact-reply {
+                padding: 7px 11px !important;
+            }
+            body.print-mode-1page #previewReplyTitle {
+                font-size: calc(13.5px * var(--font-scale)) !important;
+                margin-bottom: 5px !important;
+            }
+            body.print-mode-1page .print-compact-reply-body {
+                font-size: calc(11.3px * var(--font-scale)) !important;
+                line-height: 1.38 !important;
+            }
+            body.print-mode-1page #previewReplyRecipient {
+                font-size: calc(13px * var(--font-scale)) !important;
+            }
+
+            /* [모드 2] A4 2장 배당: 본문은 1쪽에 여유롭게, 회신서는 2쪽 상단으로 분리 */
+            body.print-mode-2page #previewGreeting {
+                font-size: calc(15.5px * var(--font-scale)) !important;
+                line-height: 1.75 !important;
+                margin-bottom: 18px !important;
+            }
+            body.print-mode-2page #previewInfoList {
+                font-size: calc(14px * var(--font-scale)) !important;
+                line-height: 1.65 !important;
+            }
+            body.print-mode-2page #previewInfoList li {
+                margin-bottom: 6px !important;
+            }
+            body.print-mode-2page #previewReplySection {
+                page-break-before: always !important;
+                break-before: page !important;
+                padding-top: 8mm !important;
+            }
+
+            /* 인쇄 시 '확인필요' 배경색은 제거하고 빨간 글자만 깔끔하게 출력 */
+            .needs-check {
+                background-color: transparent !important;
+                color: #b91c1c !important;
+                padding: 0 !important;
+            }
+
+            /* 페이지 중간 끊김 방지 */
+            .avoid-break {
+                page-break-inside: avoid;
+                break-inside: avoid;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen print-mode-1page">
+
+    <!-- 인쇄 시 모든 페이지의 상하좌우 외곽 테두리를 출력하는 고정 프레임 -->
+    <div id="printPageFrame" aria-hidden="true"></div>
+
+    <!-- 상단 네비게이션 바 (인쇄 시 숨김) -->
+    <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-indigo-900 text-white flex items-center justify-center font-bold text-lg shadow-sm">
+                    통
+                </div>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">가정통신문 자동 생성기</h1>
+                        <span id="draftStatusBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600" title="새로고침해도 작업 내용이 유지되며, 개인정보 보호를 위해 브라우저 탭을 닫으면 자동 삭제됩니다.">
+                            임시저장 대기 중
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-500">실시간 미리보기 · 회신서 유형 편집 · 서식 유지 복사 · 작업 파일 저장</p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <!-- [2단계 신규] 작업 파일 저장(.json) 및 불러오기 -->
+                <button type="button" id="btnExportJson" title="작성 중인 가정통신문을 파일(.json)로 백업합니다. (보안을 위해 직인은 제외)" class="inline-flex items-center gap-1 px-3 py-2 text-xs sm:text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors cursor-pointer">
+                    <span>💾</span> 작업 저장
+                </button>
+                <label for="importJsonInput" title="저장해 둔 가정통신문 작업 파일(.json)을 불러옵니다." class="inline-flex items-center gap-1 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors cursor-pointer shadow-sm">
+                    <span>📂</span> 불러오기
+                </label>
+                <input type="file" id="importJsonInput" accept="application/json,.json" class="hidden">
+
+                <span class="hidden sm:inline-block w-px h-5 bg-slate-200 mx-0.5"></span>
+
+                <button type="button" id="btnFillSample" class="px-3 py-2 text-xs sm:text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors cursor-pointer">
+                    예시 채우기
+                </button>
+                <button type="button" id="btnResetAll" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer">
+                    초기화
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 컨텐츠 영역 -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- ================= 좌측: 입력 패널 (인쇄 시 숨김) ================= -->
+            <section class="no-print lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-6">
+
+                <!-- 1. 상단 학교 고유 배너 설정 -->
+                <div class="bg-slate-50 rounded-xl p-4 border border-slate-200">
+                    <div class="flex items-center justify-between mb-2">
+                        <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                            <span>🏫</span> 상단 학교 고유 배너
+                        </h2>
+                        <span id="headerStatusBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">기본 배너 (상단베너_3.png)</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-3 leading-relaxed">
+                        학교 상단 배너 이미지를 업로드하면 A4 인쇄 품질에 맞게 자동 최적화되어 브라우저에 저장됩니다. (등록하지 않아도 인쇄 시 깔끔하게 생략됩니다.)
+                    </p>
+                    <div class="flex flex-wrap gap-2">
+                        <label for="headerImageInput" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 rounded-lg cursor-pointer transition-colors shadow-sm">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                            배너 이미지 업로드
+                        </label>
+                        <input type="file" id="headerImageInput" accept="image/png,image/jpeg,image/gif,image/webp" class="hidden">
+                        <button type="button" id="btnRestoreHeader" class="hidden px-3 py-1.5 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors cursor-pointer">
+                            기본 배너로 복원
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 1-1. 학교장 직인 첨부 설정 (보안 강화: 기본 세션 임시저장 + 개인 PC 전용 기억 옵션) -->
+                <div class="bg-slate-50 rounded-xl p-4 border border-slate-200">
+                    <div class="flex items-center justify-between mb-2">
+                        <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                            <span>🔴</span> 학교장 직인 첨부
+                        </h2>
+                        <span id="sealStatusBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">미첨부</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-3 leading-relaxed">
+                        직인 이미지를 첨부하면 학교장명의 <strong>'장'</strong> 글자 정중앙에 배치됩니다. (흰 배경 자동 투명 처리)<br>
+                        <span class="text-rose-600 font-medium">🔒 보안 안내:</span> 공용 PC 도용 방지를 위해 기본적으로 탭을 닫으면 직인이 자동 삭제되며, 작업 파일(.json)에도 포함되지 않습니다.
+                    </p>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <label for="sealImageInput" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 rounded-lg cursor-pointer transition-colors shadow-sm">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                            직인 이미지 첨부
+                        </label>
+                        <input type="file" id="sealImageInput" accept="image/png,image/jpeg,image/gif,image/webp" class="hidden">
+                        <button type="button" id="btnRemoveSeal" class="hidden px-3 py-1.5 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors cursor-pointer">
+                            직인 제거
+                        </button>
+                    </div>
+
+                    <!-- 개인 PC 전용 직인 기억 체크박스 (기본 해제) -->
+                    <label class="mt-3 pt-2.5 border-t border-slate-200 flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+                        <input type="checkbox" id="rememberSealCheckbox" class="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer">
+                        <span>이 PC에 직인 계속 기억하기 <strong class="text-rose-600">(개인 PC 전용 · 공용 PC 체크 금지)</strong></span>
+                    </label>
+
+                    <!-- 직인 크기 조절 슬라이더 -->
+                    <div id="sealSizeWrapper" class="hidden mt-3 pt-2.5 border-t border-slate-200 flex items-center gap-2">
+                        <span class="text-xs font-medium text-slate-600 shrink-0">직인 크기:</span>
+                        <input type="range" id="sealSizeRange" min="50" max="110" step="2" value="76" class="flex-1 accent-rose-600 cursor-pointer">
+                        <span id="sealSizeValue" class="text-xs font-bold text-slate-700 w-10 text-right">76px</span>
+                    </div>
+                </div>
+
+                <!-- 2. 문서 제목(타이틀) 2단 직접 입력 및 개별 폰트 크기 조절 -->
+                <div class="space-y-3 bg-slate-50 rounded-xl p-4 border border-slate-200">
+                    <h2 class="text-sm font-bold text-slate-800">가정통신문 제목 (2단 구성)</h2>
+
+                    <!-- 1단: 메인 제목 -->
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <label for="docTitleInput" class="text-xs font-bold text-slate-700">
+                                1단 제목 (주제목)
+                            </label>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-[11px] text-slate-500">크기</span>
+                                <input type="range" id="title1SizeRange" min="14" max="32" step="1" value="20" class="w-20 accent-indigo-600 cursor-pointer">
+                                <span id="title1SizeValue" class="text-[11px] font-bold text-indigo-700 w-8 text-right">20px</span>
+                            </div>
+                        </div>
+                        <input type="text" id="docTitleInput" placeholder="예: 2026학년도 2학기 현장체험학습 안내" class="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-shadow">
+                    </div>
+
+                    <!-- 2단: 부제목 (선택 입력) -->
+                    <div class="space-y-1.5 pt-1 border-t border-slate-200/80">
+                        <div class="flex items-center justify-between gap-2">
+                            <label for="docSubtitleInput" class="text-xs font-bold text-slate-700">
+                                2단 부제목 <span class="font-normal text-slate-400">(선택)</span>
+                            </label>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-[11px] text-slate-500">크기</span>
+                                <input type="range" id="title2SizeRange" min="11" max="24" step="1" value="14" class="w-20 accent-indigo-600 cursor-pointer">
+                                <span id="title2SizeValue" class="text-[11px] font-bold text-indigo-700 w-8 text-right">14px</span>
+                            </div>
+                        </div>
+                        <input type="text" id="docSubtitleInput" placeholder="예: - 학생 안전 수칙 및 준비물 안내 - (비워두면 1단만 표시)" class="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-shadow">
+                    </div>
+                </div>
+
+                <!-- 2-1. 안내 내용(인사말) 직접 편집 -->
+                <div>
+                    <div class="flex items-center justify-between mb-1.5 gap-2">
+                        <label for="greetingInput" class="flex items-center gap-1.5 text-sm font-bold text-slate-800">
+                            <span>안내 내용 (인사말)</span>
+                            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">편집 · 표 · 이미지 자동압축</span>
+                        </label>
+                        <button type="button" id="btnAutoGreeting" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-lg transition-colors cursor-pointer shrink-0">
+                            기본 문구 자동 생성
+                        </button>
+                    </div>
+
+                    <!-- 안내 내용 전용 간편 편집 툴바 -->
+                    <div id="greetingToolbar" class="flex flex-wrap items-center gap-1 p-1.5 mb-1.5 bg-slate-50 border border-slate-200 rounded-xl">
+                        <!-- 글자 서식 -->
+                        <button type="button" data-cmd="bold" title="굵게" class="editor-tool-btn px-2 py-1 text-xs font-extrabold text-slate-700 bg-white hover:bg-indigo-50 hover:text-indigo-700 border border-slate-200 rounded-lg cursor-pointer">B</button>
+                        <button type="button" data-cmd="underline" title="밑줄" class="editor-tool-btn px-2 py-1 text-xs font-semibold underline text-slate-700 bg-white hover:bg-indigo-50 hover:text-indigo-700 border border-slate-200 rounded-lg cursor-pointer">U</button>
+                        <button type="button" data-cmd="justifyLeft" title="왼쪽 정렬" class="editor-tool-btn px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-indigo-50 hover:text-indigo-700 border border-slate-200 rounded-lg cursor-pointer">좌측</button>
+                        <button type="button" data-cmd="justifyCenter" title="가운데 정렬" class="editor-tool-btn px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-indigo-50 hover:text-indigo-700 border border-slate-200 rounded-lg cursor-pointer">가운데</button>
+
+                        <span class="w-px h-4 bg-slate-300 mx-0.5"></span>
+
+                        <!-- 글자 강조색 -->
+                        <button type="button" data-cmd="foreColor" data-val="#111111" title="검정 글씨" class="editor-tool-btn px-2 py-1 text-xs font-bold text-slate-900 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg cursor-pointer">가</button>
+                        <button type="button" data-cmd="foreColor" data-val="#dc2626" title="빨강 강조" class="editor-tool-btn px-2 py-1 text-xs font-bold text-red-600 bg-white hover:bg-red-50 border border-slate-200 rounded-lg cursor-pointer">가</button>
+                        <button type="button" data-cmd="foreColor" data-val="#1d4ed8" title="파랑 강조" class="editor-tool-btn px-2 py-1 text-xs font-bold text-blue-700 bg-white hover:bg-blue-50 border border-slate-200 rounded-lg cursor-pointer">가</button>
+
+                        <span class="w-px h-4 bg-slate-300 mx-0.5"></span>
+
+                        <!-- 표 직접 삽입 및 행·열 편집 -->
+                        <button type="button" data-table-action="insert" title="새 표 삽입 (3×3)" class="editor-tool-btn px-2 py-1 text-xs font-semibold text-slate-700 bg-white hover:bg-indigo-50 hover:text-indigo-700 border border-slate-200 rounded-lg cursor-pointer">표 삽입</button>
+                        <button type="button" data-table-action="addRow" title="현재 행 아래에 행 추가" class="editor-tool-btn px-1.5 py-1 text-[11px] font-medium text-slate-600 bg-white hover:bg-indigo-50 border border-slate-200 rounded-lg cursor-pointer">+행</button>
+                        <button type="button" data-table-action="addCol" title="현재 열 오른쪽에 열 추가" class="editor-tool-btn px-1.5 py-1 text-[11px] font-medium text-slate-600 bg-white hover:bg-indigo-50 border border-slate-200 rounded-lg cursor-pointer">+열</button>
+                        <button type="button" data-table-action="delRow" title="현재 행 삭제" class="editor-tool-btn px-1.5 py-1 text-[11px] font-medium text-rose-600 bg-white hover:bg-rose-50 border border-slate-200 rounded-lg cursor-pointer">-행</button>
+                        <button type="button" data-table-action="delCol" title="현재 열 삭제" class="editor-tool-btn px-1.5 py-1 text-[11px] font-medium text-rose-600 bg-white hover:bg-rose-50 border border-slate-200 rounded-lg cursor-pointer">-열</button>
+
+                        <span class="w-px h-4 bg-slate-300 mx-0.5"></span>
+
+                        <!-- 이미지 파일 첨부 -->
+                        <label for="greetingImageInput" title="캡처·안내 이미지 파일 첨부 (자동 용량 최적화)" class="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg cursor-pointer transition-colors">
+                            <span>🖼️</span> 이미지 첨부
+                        </label>
+                        <input type="file" id="greetingImageInput" accept="image/png,image/jpeg,image/gif,image/webp" class="hidden">
+                    </div>
+
+                    <!-- 삽입된 이미지 클릭 시 나타나는 크기 조절 및 삭제 바 -->
+                    <div id="inlineImgControlBar" class="hidden flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 mb-1.5 bg-indigo-50 border border-indigo-200 rounded-xl text-xs">
+                        <div class="flex items-center gap-1.5">
+                            <span class="font-bold text-indigo-900">선택 이미지 너비:</span>
+                            <button type="button" data-img-width="100%" class="inline-img-size-btn px-2 py-0.5 bg-white hover:bg-indigo-100 text-indigo-800 font-semibold border border-indigo-200 rounded-md cursor-pointer">100%</button>
+                            <button type="button" data-img-width="80%" class="inline-img-size-btn px-2 py-0.5 bg-white hover:bg-indigo-100 text-indigo-800 font-semibold border border-indigo-200 rounded-md cursor-pointer">80%</button>
+                            <button type="button" data-img-width="60%" class="inline-img-size-btn px-2 py-0.5 bg-white hover:bg-indigo-100 text-indigo-800 font-semibold border border-indigo-200 rounded-md cursor-pointer">60%</button>
+                            <button type="button" data-img-width="40%" class="inline-img-size-btn px-2 py-0.5 bg-white hover:bg-indigo-100 text-indigo-800 font-semibold border border-indigo-200 rounded-md cursor-pointer">40%</button>
+                        </div>
+                        <button type="button" id="btnDeleteInlineImg" class="px-2 py-0.5 bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold border border-rose-200 rounded-md cursor-pointer">
+                            이미지 삭제
+                        </button>
+                    </div>
+
+                    <!-- 리치 편집창 본체 -->
+                    <div id="greetingInput" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="안내 내용을 직접 편집하거나, 한글·엑셀 표 또는 캡처 이미지(Win+Shift+S)를 Ctrl+V로 바로 붙여넣으세요." class="greeting-editor w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-shadow leading-relaxed"></div>
+
+                    <p class="text-[11px] text-slate-400 mt-1">
+                        툴바로 글자 꾸미기·표 편집을 하거나, 캡처한 그림(<strong>Win+Shift+S</strong>) 및 한글·엑셀 표를 <strong>Ctrl+V</strong>로 바로 붙여넣으세요. 큰 이미지는 인쇄에 맞게 자동 최적화됩니다.
+                    </p>
+                </div>
+
+                <!-- 3. 동적 입력 항목 목록 (제외/포함/삭제/추가 가능) -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <h2 class="text-sm font-bold text-slate-800">안내 항목 입력</h2>
+                        <span class="text-xs text-slate-500">체크 해제 시 양식에서 즉시 제외</span>
+                    </div>
+
+                    <!-- 학교 이름 입력칸 ('- 아 래 -' 옵션 상단에 배치) -->
+                    <div id="schoolNameFieldContainer" class="mb-2.5"></div>
+
+                    <!-- '- 아 래 -' 표기 해제 옵션 -->
+                    <label class="flex items-center justify-between px-3 py-2 mb-2.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer select-none">
+                        <span class="flex items-center gap-2 text-xs font-bold text-slate-700">
+                            <input type="checkbox" id="toggleBelowHeading" checked class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                            <span>'- 아 래 -' 문구 표시</span>
+                        </span>
+                        <span class="text-[11px] text-slate-400">항목 전체 해제 시 자동 숨김</span>
+                    </label>
+
+                    <!-- 나머지 안내 항목 입력 필드들이 자바스크립트로 그려질 컨테이너 -->
+                    <div id="fieldsContainer" class="space-y-3"></div>
+
+                    <!-- 새 입력칸 추가 영역 -->
+                    <div class="mt-4 pt-4 border-t border-slate-200">
+                        <label for="newFieldLabel" class="block text-xs font-bold text-slate-600 mb-2">+ 새 입력칸 추가하기</label>
+                        <div class="flex gap-2">
+                            <input type="text" id="newFieldLabel" placeholder="항목명 (예: 복장, 인솔교사, 문의처)" class="flex-1 px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <button type="button" id="btnAddField" class="px-4 py-2 text-sm font-semibold text-white bg-slate-800 hover:bg-slate-900 rounded-xl transition-colors cursor-pointer shrink-0">
+                                추가
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3-0. 발송 날짜 직접 입력 -->
+                <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <label for="sendDateInput" class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                            <span>📅</span> 발송 날짜
+                        </label>
+                        <div class="flex items-center gap-1.5">
+                            <input type="date" id="sendDatePicker" title="달력에서 날짜 선택" class="text-xs px-2 py-1 bg-white border border-slate-300 rounded-lg text-slate-600 cursor-pointer">
+                            <button type="button" id="btnTodayDate" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-lg transition-colors cursor-pointer">
+                                오늘 날짜
+                            </button>
+                        </div>
+                    </div>
+                    <input type="text" id="sendDateInput" placeholder="예: 2026년 11월 20일 (직접 입력 가능)" class="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-shadow">
+                    <p class="text-[11px] text-slate-400">
+                        달력에서 선택하거나 원하시는 형식으로 직접 입력하실 수 있습니다. (비우면 '확인필요' 표시)
+                    </p>
+                </div>
+
+                <!-- 3-0-1. 학교장명 하단 홍보문구 입력 -->
+                <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2">
+                    <label for="promoInput" class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                        <span>📢</span> 홍보 문구 <span class="text-xs font-normal text-slate-500">(학교장명 하단 · 선택)</span>
+                    </label>
+                    <textarea id="promoInput" rows="2" placeholder="예: 청렴한 학교 문화 조성에 학부모(보호자)님의 많은 관심과 참여 부탁드립니다. (비워두면 표시되지 않음)" class="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-shadow resize-y"></textarea>
+                </div>
+
+                <!-- 3-1. [3단계 확장] 회신서 삭제/추가 및 유형 선택 · 문구 자유 편집 -->
+                <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-3">
+                    <div class="flex items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-sm font-bold text-slate-800">하단 회신서 (절취선 포함)</h2>
+                            <p id="replyStatusDesc" class="text-xs text-slate-500 mt-0.5">현재 가정통신문에 회신서가 포함되어 있습니다.</p>
+                        </div>
+                        <button type="button" id="btnToggleReply" class="px-3 py-1.5 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors cursor-pointer shrink-0">
+                            회신서 삭제
+                        </button>
+                    </div>
+
+                    <!-- 회신서 유형 선택 및 세부 문구 편집 패널 -->
+                    <div id="replyConfigPanel" class="pt-3 border-t border-slate-200 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-slate-700">📝 회신서 유형 선택</span>
+                            <button type="button" id="btnToggleReplyEditor" class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer">
+                                세부 문구 편집 ▾
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="group" aria-label="회신서 유형 선택">
+                            <button type="button" data-reply-type="participate" class="reply-type-btn px-2 py-1.5 text-xs font-bold rounded-lg border border-indigo-600 bg-indigo-50 text-indigo-800 shadow-sm transition-all cursor-pointer">
+                                참가 신청서
+                            </button>
+                            <button type="button" data-reply-type="consent" class="reply-type-btn px-2 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 transition-all cursor-pointer">
+                                학부모 동의서
+                            </button>
+                            <button type="button" data-reply-type="survey" class="reply-type-btn px-2 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 transition-all cursor-pointer">
+                                희망 조사서
+                            </button>
+                            <button type="button" data-reply-type="custom" class="reply-type-btn px-2 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 transition-all cursor-pointer">
+                                자유 수정
+                            </button>
+                        </div>
+
+                        <!-- 세부 문구 편집 입력칸 (자유 수정 선택 또는 세부 문구 편집 클릭 시 펼침) -->
+                        <div id="replyCustomFields" class="hidden space-y-2.5 pt-2 border-t border-slate-200/80">
+                            <div>
+                                <label for="replyTitleInput" class="block text-[11px] font-bold text-slate-600 mb-1">회신서 제목</label>
+                                <input type="text" id="replyTitleInput" class="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <div>
+                                    <label for="replyQuestionInput" class="block text-[11px] font-bold text-slate-600 mb-1">항목명 (예: 동의 여부)</label>
+                                    <input type="text" id="replyQuestionInput" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                </div>
+                                <div>
+                                    <label for="replyOption1Input" class="block text-[11px] font-bold text-slate-600 mb-1">선택지 1 (□)</label>
+                                    <input type="text" id="replyOption1Input" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                </div>
+                                <div>
+                                    <label for="replyOption2Input" class="block text-[11px] font-bold text-slate-600 mb-1">선택지 2 (□)</label>
+                                    <input type="text" id="replyOption2Input" class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2">
+                                <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer select-none">
+                                    <input type="checkbox" id="replyShowReasonCheckbox" checked class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                                    <span>사유/의견 기입란 표시</span>
+                                </label>
+                                <input type="text" id="replyReasonLabelInput" placeholder="예: 불참 사유" class="flex-1 min-w-[120px] px-2.5 py-1 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+
+                            <div>
+                                <label for="replyStatementInput" class="block text-[11px] font-bold text-slate-600 mb-1">회신서 맺음말</label>
+                                <input type="text" id="replyStatementInput" class="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+
+                            <p class="text-[11px] text-slate-400">
+                                💡 문구 안에 <code>{행사}</code>라고 적으면 위에서 입력한 '행사이름'이 자동으로 들어갑니다.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. 최종 확인 및 새로고침 버튼 -->
+                <div class="pt-2">
+                    <button type="button" id="btnApply" class="w-full py-3.5 px-5 text-base font-bold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-xl shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        가정통신문 양식 최종 확인
+                    </button>
+                    <p class="text-center text-xs text-slate-400 mt-2">
+                        입력하는 모든 내용은 오른쪽 A4 미리보기에 실시간으로 자동 반영됩니다.
+                    </p>
+                </div>
+            </section>
+
+            <!-- ================= 우측: 가정통신문 미리보기 및 출력 영역 ================= -->
+            <section class="print-container lg:col-span-7 space-y-4">
+
+                <!-- 상단 액션 바 (복사 / 인쇄 / 배당 / 폰트 - 인쇄 시 숨김) -->
+                <div class="no-print bg-white px-4 py-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-700">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                            가정통신문 최종 미리보기
+                            <span id="pageEstimateBadge" class="ml-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">A4 1장 맞춤 (여백·글자 적정)</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                            <button type="button" id="btnCopy" title="e알리미·문자·메신저 등에 붙여넣기 좋은 일반 텍스트로 복사합니다." class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+                                텍스트 복사
+                            </button>
+                            <button type="button" id="btnCopyHtml" title="한글(HWP)·워드·이메일 등에 표와 굵은 글씨 서식을 살려서 붙여넣습니다." class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-colors cursor-pointer">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                서식 유지 복사
+                            </button>
+                            <button type="button" id="btnPrint" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition-colors cursor-pointer">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                                인쇄하기
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- A4 페이지 배당 및 글자 크기 조절 바 -->
+                    <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-xs font-bold text-slate-600">🖨️ 인쇄 배당:</span>
+                            <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1" role="group">
+                                <button type="button" data-print-mode="1page" class="print-mode-btn px-2.5 py-1 text-xs font-bold rounded-lg bg-indigo-600 text-white shadow-sm transition-all cursor-pointer">
+                                    A4 1장 맞춤
+                                </button>
+                                <button type="button" data-print-mode="2page" class="print-mode-btn px-2.5 py-1 text-xs font-semibold rounded-lg text-slate-600 hover:bg-slate-200/70 transition-all cursor-pointer">
+                                    A4 2장 배당 (여유롭게)
+                                </button>
+                                <button type="button" data-print-mode="auto" class="print-mode-btn px-2.5 py-1 text-xs font-semibold rounded-lg text-slate-600 hover:bg-slate-200/70 transition-all cursor-pointer">
+                                    자동 (내용량대로)
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-bold text-slate-600">글자 크기:</span>
+                            <input type="range" id="fontScaleRange" min="85" max="125" step="5" value="100" class="w-24 sm:w-28 accent-indigo-600 cursor-pointer">
+                            <span id="fontScaleValue" class="text-xs font-bold text-indigo-700 w-9 text-right">100%</span>
+                        </div>
+                    </div>
+
+                    <!-- 저작권 안심 무료 폰트 5종 선택 바 -->
+                    <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                        <span class="text-xs font-bold text-slate-600 shrink-0">🔤 글자 폰트:</span>
+                        <div class="flex flex-wrap gap-1.5" role="group" aria-label="가정통신문 폰트 선택">
+                            <button type="button" data-font-id="nanumGothic" class="font-select-btn px-2.5 py-1 text-xs font-bold rounded-lg border border-indigo-600 bg-indigo-50 text-indigo-800 shadow-sm transition-all cursor-pointer" style="font-family: 'Nanum Gothic', sans-serif;">
+                                나눔고딕
+                            </button>
+                            <button type="button" data-font-id="nanumMyeongjo" class="font-select-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all cursor-pointer" style="font-family: 'Nanum Myeongjo', serif;">
+                                나눔명조
+                            </button>
+                            <button type="button" data-font-id="hakgyoDunggeun" class="font-select-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all cursor-pointer" style="font-family: 'Hakgyoansim Dunggeunmiso', sans-serif;">
+                                학교안심 둥근미소
+                            </button>
+                            <button type="button" data-font-id="hakgyoAllim" class="font-select-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all cursor-pointer" style="font-family: 'Hakgyoansim Allimjang', sans-serif;">
+                                학교안심 알림장
+                            </button>
+                            <button type="button" data-font-id="gowunDodum" class="font-select-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all cursor-pointer" style="font-family: 'Gowun Dodum', sans-serif;">
+                                고운돋움
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 내용량 초과 시 가독성 안내 배너 -->
+                    <div id="printAdviceBanner" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+                        <span id="printAdviceText"></span>
+                        <button type="button" id="btnSwitchTo2Page" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold transition-colors cursor-pointer shrink-0">
+                            2장 배당으로 전환
+                        </button>
+                    </div>
+                </div>
+
+                <!-- [2단계 개선] A4 실제 비율 고정 뷰포트 래퍼 (창 크기가 변해도 A4 줄바꿈 그대로 유지) -->
+                <div id="paperViewport" class="paper-viewport">
+                    <!-- 실제 가정통신문 A4 용지 영역 -->
+                    <article id="newsletterPaper" class="paper-sheet rounded-2xl border border-slate-200 p-6 sm:p-8">
+
+                        <!-- A4 1장 경계 가이드선 (내용이 1장을 넘길 때 화면 미리보기에서만 점선 표시) -->
+                        <div id="a4BoundaryLine" class="no-print hidden" aria-hidden="true">
+                            <span>▲ 여기까지 A4 1장 기준선 (1장 맞춤 시 자동 축소)</span>
+                        </div>
+
+                        <!-- [A] 상단 학교 고유 배너 영역 -->
+                        <div id="schoolHeaderWrapper" class="mb-4">
+                            <!-- 1) 같은 폴더의 상단베너_3.png 파일 원본 그대로 적용 -->
+                            <div id="attachedHeaderImageWrapper" class="w-full bg-white hidden">
+                                <img id="attachedHeaderImage" src="상단베너_3.png" alt="학교 고유 상단 배너" class="w-full h-auto block">
+                            </div>
+
+                            <!-- 2) 학교 상단 배너 미등록 시 안내 박스 (인쇄 시 자동 숨김) -->
+                            <div id="bannerMissingGuide" class="no-print w-full border-2 border-dashed border-indigo-300 bg-indigo-50/60 hover:bg-indigo-50 rounded-xl p-5 text-center cursor-pointer transition-colors hidden">
+                                <div class="text-sm font-bold text-indigo-900 mb-1">
+                                    🏫 우리 학교 상단 배너 이미지를 등록해 보세요 (선택 사항)
+                                </div>
+                                <p class="text-xs text-slate-600 leading-relaxed">
+                                    여기를 클릭하거나 배너 이미지를 끌어다 놓으면 A4 인쇄에 맞게 최적화되어 저장됩니다.<br>
+                                    <span class="text-slate-500">(등록하지 않으셔도 실제 인쇄 시 이 안내 박스는 보이지 않습니다.)</span>
+                                </p>
+                            </div>
+
+                            <!-- 3) 사용자가 업로드한 배너 표시 영역 -->
+                            <div id="customHeaderImageWrapper" class="w-full bg-white hidden">
+                                <img id="customHeaderImage" src="" alt="학교 고유 상단 배너" class="w-full h-auto block">
+                            </div>
+                        </div>
+
+                        <!-- [B] 가정통신문 제목 (1단 제목 + 2단 부제목) -->
+                        <div class="print-compact-title text-center mb-4 pb-2 border-b-2 border-slate-800">
+                            <h2 id="previewTitle" class="font-extrabold text-black tracking-tight break-keep"></h2>
+                            <p id="previewSubtitle" class="font-bold text-slate-800 tracking-tight break-keep mt-1 hidden"></p>
+                        </div>
+
+                        <!-- [C] 학부모(보호자) 인사말 -->
+                        <div id="previewGreeting" class="text-sm sm:text-[15px] leading-relaxed text-slate-900 mb-4 break-words"></div>
+
+                        <!-- [D] 안내 내용 (넘버링 목록) -->
+                        <div id="previewInfoSection" class="print-compact-list-wrap mb-4">
+                            <div id="previewBelowHeading" class="text-center font-bold text-xs sm:text-[13px] tracking-[0.4em] mb-2 text-black">
+                                - 아 래 -
+                            </div>
+                            <ol id="previewInfoList" class="space-y-1 text-xs sm:text-[13px] leading-snug text-slate-900 px-1 sm:px-2"></ol>
+                        </div>
+
+                        <!-- [E] 발행일 · 학교장명(직인) · 하단 홍보문구 -->
+                        <div class="print-compact-sign text-center my-5 space-y-2">
+                            <div id="previewDate" class="text-xs sm:text-[13px] font-medium text-slate-900"></div>
+                            <div id="previewPrincipal" class="text-base sm:text-lg font-extrabold tracking-[0.35em] text-black py-2"></div>
+                            <div id="previewPromo" class="hidden text-xs text-slate-700 font-medium whitespace-pre-line pt-1 px-2"></div>
+                        </div>
+
+                        <!-- [F] 회신서 절취선 및 회신서 영역 -->
+                        <div id="previewReplySection" class="avoid-break pt-1">
+                            <!-- 2장 배당 모드 시 미리보기용 페이지 나눔 표시 (인쇄 시 숨김) -->
+                            <div class="no-print page-break-badge items-center justify-center my-3 py-1.5 rounded-lg bg-indigo-50 border border-dashed border-indigo-300 text-[11px] font-bold text-indigo-700">
+                                📄 여기서부터 A4 2페이지로 인쇄됩니다 (앞면 본문 / 뒷면 회신서 양면인쇄 권장)
+                            </div>
+
+                            <!-- 절취선 -->
+                            <div class="print-compact-cut relative flex items-center justify-center my-3.5">
+                                <div class="w-full border-t-2 border-dashed border-slate-500"></div>
+                                <span class="absolute bg-white px-3 text-xs font-bold text-slate-600 tracking-[0.35em] flex items-center gap-1.5">
+                                    <span>✂</span> 절 취 선
+                                </span>
+                            </div>
+
+                            <!-- 회신서 박스 -->
+                            <div class="print-compact-reply border-2 border-black p-3.5 sm:p-4 bg-white">
+                                <h3 id="previewReplyTitle" class="text-center text-sm sm:text-[15px] font-extrabold text-black mb-2.5 underline underline-offset-4"></h3>
+
+                                <div class="print-compact-reply-body text-xs sm:text-[12.5px] leading-5 text-slate-900 space-y-1.5">
+                                    <div class="flex flex-wrap gap-x-6 gap-y-1 border-b border-slate-300 pb-1.5">
+                                        <div id="previewReplyTarget"><strong>학년:</strong> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<strong>반:</strong> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</div>
+                                        <div><strong>학생 성명 :</strong> _______________________</div>
+                                    </div>
+
+                                    <div class="py-0.5">
+                                        <div id="previewReplyChoiceRow" class="flex flex-wrap items-center gap-x-5 gap-y-1"></div>
+                                    </div>
+
+                                    <div id="previewReplyDeadline"></div>
+
+                                    <p id="previewReplyStatement" class="pt-0.5 text-center font-medium"></p>
+
+                                    <div class="text-center pt-1">
+                                        <span id="previewReplyYear"></span>년 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;월 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;일
+                                    </div>
+
+                                    <div class="text-right pt-1 font-medium">
+                                        학부모(보호자) 성명 : _______________________ (인 또는 서명)
+                                    </div>
+
+                                    <div id="previewReplyRecipient" class="text-left pt-1 text-sm font-bold text-black"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </article>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- 초기화 실수 방지용 확인 모달 (인쇄 시 숨김) -->
+    <div id="confirmResetModal" class="no-print hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true" aria-labelledby="confirmResetTitle">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-sm w-full p-6 space-y-4">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center text-lg shrink-0">
+                    ⚠️
+                </div>
+                <div>
+                    <h3 id="confirmResetTitle" class="text-base font-bold text-slate-900">작성 내용을 초기화할까요?</h3>
+                    <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                        입력하신 제목, 안내 내용(표·이미지 포함), 항목들과 자동 임시저장 내용이 모두 기본 상태로 되돌아갑니다.<br>
+                        <span class="text-slate-400">(등록해 두신 상단 배너와 직인은 유지됩니다.)</span>
+                    </p>
+                </div>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button type="button" id="btnCancelReset" class="px-4 py-2 text-xs sm:text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer">
+                    취소
+                </button>
+                <button type="button" id="btnConfirmReset" class="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition-colors cursor-pointer">
+                    네, 초기화합니다
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 토스트 알림창 (alert 대체) -->
+    <div id="toast" class="no-print fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 opacity-0 translate-y-2">
+        <div id="toastContent" class="px-5 py-3 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-xl flex items-center gap-2">
+            <span id="toastMessage"></span>
+        </div>
+    </div>
+
+    <script>
+        /* =====================================================================
+         * 1. 저장소 키 및 기본 상수 정의
+         * ===================================================================== */
+        const BANNER_STORAGE_KEY = 'school_newsletter_custom_banner_v1';
+        const SEAL_STORAGE_KEY = 'school_newsletter_custom_seal_v1';
+        const DRAFT_STORAGE_KEY = 'school_newsletter_draft_v2'; // 현재 탭 임시저장 키 (sessionStorage 사용으로 공용 PC 안전)
+
+        // A4 기준 픽셀 크기 (96dpi 기준: 190mm ≒ 718px, 1장 높이 283mm ≒ 1070px / 273mm ≒ 1032px)
+        const A4_LOGICAL_WIDTH = 718;
+        const A4_1PAGE_HEIGHT = 1070;
+        const A4_NORMAL_HEIGHT = 1032;
+
+        // 업로드 허용 최대 원본 파일 크기 (20MB)
+        const MAX_IMAGE_FILE_BYTES = 20 * 1024 * 1024;
+        const MAX_JSON_FILE_BYTES = 10 * 1024 * 1024;
+
+        // 기본 입력 항목 목록 (학교 이름은 하단 학교장명 전용으로 사용됩니다.)
+        const INITIAL_FIELDS = [
+            { id: 'schoolName', label: '학교 이름', value: '○○중학교', enabled: true, isDefault: true, placeholder: '예: ○○중학교 (하단 학교장명에 적용)' },
+            { id: 'gradeClass', label: '대상', value: '', enabled: true, isDefault: true, placeholder: '예: 1~3학년 전체 / 2학년 3반' },
+            { id: 'eventName', label: '행사이름', value: '', enabled: true, isDefault: true, placeholder: '예: 2026학년도 가을 현장체험학습' },
+            { id: 'dateTime', label: '일시', value: '', enabled: true, isDefault: true, placeholder: '예: 2026년 10월 22일(목) 08:30 ~ 16:00' },
+            { id: 'location', label: '장소', value: '', enabled: true, isDefault: true, placeholder: '예: 경주 불국사 및 첨성대 일원' },
+            { id: 'supplies', label: '준비물', value: '', enabled: true, isDefault: true, placeholder: '예: 필기도구, 개인 물병, 편한 복장' },
+            { id: 'cost', label: '비용', value: '', enabled: true, isDefault: true, placeholder: '예: 15,000원 (스쿨뱅킹 출금 예정)' },
+            { id: 'deadline', label: '회신 기한', value: '', enabled: true, isDefault: true, placeholder: '예: 2026년 10월 15일(목)까지 담임선생님께 제출' }
+        ];
+
+        // [3단계 신규] 회신서 유형별 기본 프리셋 (선생님이 선택 후 문구 자유 수정 가능)
+        const REPLY_PRESETS = {
+            participate: {
+                name: '참가 신청서',
+                titleText: '[ {행사} 참가 신청서 ]',
+                questionLabel: '참가 여부',
+                option1: '참가함',
+                option2: '참가하지 않음',
+                reasonLabel: '불참 사유',
+                showReason: true,
+                statementText: '위와 같이 {행사} 참가 여부를 회신합니다.'
+            },
+            consent: {
+                name: '학부모 동의서',
+                titleText: '[ {행사} 학부모(보호자) 동의서 ]',
+                questionLabel: '동의 여부',
+                option1: '동의함',
+                option2: '동의하지 않음',
+                reasonLabel: '비동의 사유',
+                showReason: true,
+                statementText: '위 안내 사항을 충분히 확인하였으며, {행사}에 대하여 위와 같이 동의 여부를 회신합니다.'
+            },
+            survey: {
+                name: '희망 조사서',
+                titleText: '[ {행사} 희망 조사서 ]',
+                questionLabel: '희망 여부',
+                option1: '희망함',
+                option2: '희망하지 않음',
+                reasonLabel: '기타 의견',
+                showReason: true,
+                statementText: '위와 같이 {행사} 신청 희망 여부를 회신합니다.'
+            }
+        };
+
+        /**
+         * 회신서 기본 상태 객체를 새로 생성하는 함수
+         */
+        function createDefaultReplyState(type) {
+            const presetKey = Object.prototype.hasOwnProperty.call(REPLY_PRESETS, type) ? type : 'participate';
+            const preset = REPLY_PRESETS[presetKey];
+            return {
+                type: presetKey,
+                titleText: preset.titleText,
+                questionLabel: preset.questionLabel,
+                option1: preset.option1,
+                option2: preset.option2,
+                reasonLabel: preset.reasonLabel,
+                showReason: preset.showReason,
+                statementText: preset.statementText
+            };
+        }
+
+        // 저작권 무료(SIL OFL) 가정통신문 추천 폰트 5종
+        const FONT_OPTIONS = {
+            nanumGothic: {
+                name: '나눔고딕',
+                family: "'Nanum Gothic', 'Noto Sans KR', sans-serif"
+            },
+            nanumMyeongjo: {
+                name: '나눔명조',
+                family: "'Nanum Myeongjo', Georgia, serif"
+            },
+            hakgyoDunggeun: {
+                name: '학교안심 둥근미소',
+                family: "'Hakgyoansim Dunggeunmiso', 'Nanum Gothic', sans-serif"
+            },
+            hakgyoAllim: {
+                name: '학교안심 알림장',
+                family: "'Hakgyoansim Allimjang', 'Nanum Gothic', sans-serif"
+            },
+            gowunDodum: {
+                name: '고운돋움',
+                family: "'Gowun Dodum', 'Nanum Gothic', sans-serif"
+            }
+        };
+
+        /**
+         * 오늘 날짜를 'YYYY년 M월 D일' 형식으로 만들어 주는 함수
+         */
+        function getTodayFormattedDate() {
+            const now = new Date();
+            return `${now.getFullYear()}년 ${now.getMonth() + 1}월 ${now.getDate()}일`;
+        }
+
+        /* =====================================================================
+         * 2. 애플리케이션 전체 상태 (state)
+         * ===================================================================== */
+        const state = {
+            title: '',
+            subtitle: '',
+            title1Size: 20,                    // 1단 제목 크기 (px)
+            title2Size: 14,                    // 2단 부제목 크기 (px)
+            greeting: '',                      // 안내 내용 HTML
+            sendDate: getTodayFormattedDate(), // 발송 날짜
+            promoText: '',                     // 학교장명 하단 홍보문구
+            includeReply: true,                // 하단 회신서 포함 여부
+            reply: createDefaultReplyState('participate'), // [3단계] 회신서 유형 및 문구 설정
+            showBelowHeading: true,            // '- 아 래 -' 표시 여부
+            sealDataUrl: '',                   // 학교장 직인 데이터 URL
+            rememberSeal: false,               // 개인 PC 영구 저장 여부 (기본: false = 보안 우선)
+            sealSize: 76,                      // 직인 크기 (px)
+            printMode: '1page',                // '1page' | '2page' | 'auto'
+            fontScale: 100,                    // 전체 글자 크기 배율 (85 ~ 125%)
+            fontId: 'nanumGothic',             // 선택된 폰트 ID
+            fields: INITIAL_FIELDS.map(item => ({ ...item }))
+        };
+
+        /* =====================================================================
+         * 3. DOM 요소 참조
+         * ===================================================================== */
+        const draftStatusBadge = document.getElementById('draftStatusBadge');
+        const btnExportJson = document.getElementById('btnExportJson');
+        const importJsonInput = document.getElementById('importJsonInput');
+
+        const docTitleInput = document.getElementById('docTitleInput');
+        const docSubtitleInput = document.getElementById('docSubtitleInput');
+        const title1SizeRange = document.getElementById('title1SizeRange');
+        const title1SizeValue = document.getElementById('title1SizeValue');
+        const title2SizeRange = document.getElementById('title2SizeRange');
+        const title2SizeValue = document.getElementById('title2SizeValue');
+        const greetingInput = document.getElementById('greetingInput');
+        const btnAutoGreeting = document.getElementById('btnAutoGreeting');
+        const greetingToolbar = document.getElementById('greetingToolbar');
+        const greetingImageInput = document.getElementById('greetingImageInput');
+        const inlineImgControlBar = document.getElementById('inlineImgControlBar');
+        const btnDeleteInlineImg = document.getElementById('btnDeleteInlineImg');
+        let selectedInlineImg = null;
+
+        const sendDateInput = document.getElementById('sendDateInput');
+        const sendDatePicker = document.getElementById('sendDatePicker');
+        const btnTodayDate = document.getElementById('btnTodayDate');
+        const promoInput = document.getElementById('promoInput');
+        const toggleBelowHeading = document.getElementById('toggleBelowHeading');
+        const schoolNameFieldContainer = document.getElementById('schoolNameFieldContainer');
+        const fieldsContainer = document.getElementById('fieldsContainer');
+        const newFieldLabel = document.getElementById('newFieldLabel');
+        const btnAddField = document.getElementById('btnAddField');
+        const btnToggleReply = document.getElementById('btnToggleReply');
+        const replyStatusDesc = document.getElementById('replyStatusDesc');
+        const replyConfigPanel = document.getElementById('replyConfigPanel');
+        const replyTypeButtons = document.querySelectorAll('.reply-type-btn');
+        const btnToggleReplyEditor = document.getElementById('btnToggleReplyEditor');
+        const replyCustomFields = document.getElementById('replyCustomFields');
+        const replyTitleInput = document.getElementById('replyTitleInput');
+        const replyQuestionInput = document.getElementById('replyQuestionInput');
+        const replyOption1Input = document.getElementById('replyOption1Input');
+        const replyOption2Input = document.getElementById('replyOption2Input');
+        const replyShowReasonCheckbox = document.getElementById('replyShowReasonCheckbox');
+        const replyReasonLabelInput = document.getElementById('replyReasonLabelInput');
+        const replyStatementInput = document.getElementById('replyStatementInput');
+        const btnApply = document.getElementById('btnApply');
+        const btnCopy = document.getElementById('btnCopy');
+        const btnCopyHtml = document.getElementById('btnCopyHtml');
+        const btnPrint = document.getElementById('btnPrint');
+        const btnFillSample = document.getElementById('btnFillSample');
+        const btnResetAll = document.getElementById('btnResetAll');
+
+        // 초기화 확인 모달 DOM
+        const confirmResetModal = document.getElementById('confirmResetModal');
+        const btnCancelReset = document.getElementById('btnCancelReset');
+        const btnConfirmReset = document.getElementById('btnConfirmReset');
+
+        // 인쇄 배당 및 글자 크기/폰트/A4 뷰포트 DOM
+        const paperViewport = document.getElementById('paperViewport');
+        const newsletterPaper = document.getElementById('newsletterPaper');
+        const a4BoundaryLine = document.getElementById('a4BoundaryLine');
+        const dynamicPageStyle = document.getElementById('dynamicPageStyle');
+        const printModeButtons = document.querySelectorAll('.print-mode-btn');
+        const fontSelectButtons = document.querySelectorAll('.font-select-btn');
+        const fontScaleRange = document.getElementById('fontScaleRange');
+        const fontScaleValue = document.getElementById('fontScaleValue');
+        const pageEstimateBadge = document.getElementById('pageEstimateBadge');
+        const printAdviceBanner = document.getElementById('printAdviceBanner');
+        const printAdviceText = document.getElementById('printAdviceText');
+        const btnSwitchTo2Page = document.getElementById('btnSwitchTo2Page');
+
+        // 배너 관련 DOM
+        const headerImageInput = document.getElementById('headerImageInput');
+        const btnRestoreHeader = document.getElementById('btnRestoreHeader');
+        const headerStatusBadge = document.getElementById('headerStatusBadge');
+        const attachedHeaderImageWrapper = document.getElementById('attachedHeaderImageWrapper');
+        const attachedHeaderImage = document.getElementById('attachedHeaderImage');
+        const bannerMissingGuide = document.getElementById('bannerMissingGuide');
+        const customHeaderImageWrapper = document.getElementById('customHeaderImageWrapper');
+        const customHeaderImage = document.getElementById('customHeaderImage');
+
+        // 직인 관련 DOM
+        const sealImageInput = document.getElementById('sealImageInput');
+        const btnRemoveSeal = document.getElementById('btnRemoveSeal');
+        const sealStatusBadge = document.getElementById('sealStatusBadge');
+        const rememberSealCheckbox = document.getElementById('rememberSealCheckbox');
+        const sealSizeWrapper = document.getElementById('sealSizeWrapper');
+        const sealSizeRange = document.getElementById('sealSizeRange');
+        const sealSizeValue = document.getElementById('sealSizeValue');
+
+        // 미리보기 DOM
+        const previewTitle = document.getElementById('previewTitle');
+        const previewSubtitle = document.getElementById('previewSubtitle');
+        const previewGreeting = document.getElementById('previewGreeting');
+        const previewInfoSection = document.getElementById('previewInfoSection');
+        const previewBelowHeading = document.getElementById('previewBelowHeading');
+        const previewInfoList = document.getElementById('previewInfoList');
+        const previewDate = document.getElementById('previewDate');
+        const previewPrincipal = document.getElementById('previewPrincipal');
+        const previewPromo = document.getElementById('previewPromo');
+        const previewReplySection = document.getElementById('previewReplySection');
+        const previewReplyTitle = document.getElementById('previewReplyTitle');
+        const previewReplyTarget = document.getElementById('previewReplyTarget');
+        const previewReplyChoiceRow = document.getElementById('previewReplyChoiceRow');
+        const previewReplyDeadline = document.getElementById('previewReplyDeadline');
+        const previewReplyStatement = document.getElementById('previewReplyStatement');
+        const previewReplyYear = document.getElementById('previewReplyYear');
+        const previewReplyRecipient = document.getElementById('previewReplyRecipient');
+
+        // 토스트 알림 DOM
+        const toast = document.getElementById('toast');
+        const toastMessage = document.getElementById('toastMessage');
+        let toastTimer = null;
+        let draftSaveTimer = null;
+
+        /* =====================================================================
+         * 4. 보안 · 용량 표시 · 공통 유틸리티 함수
+         * ===================================================================== */
+
+        /**
+         * 토스트 알림 표시 (화면 아래에 잠깐 떴다가 사라지는 부드러운 안내창)
+         */
+        function showToast(message) {
+            toastMessage.textContent = message;
+            toast.classList.remove('opacity-0', 'translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', 'translate-y-2');
+            }, 2800);
+        }
+
+        /**
+         * 바이트(Byte) 크기를 사람이 읽기 쉬운 단위(KB, MB)로 변환하는 함수
+         */
+        function formatBytes(bytes) {
+            if (!Number.isFinite(bytes) || bytes < 1024) return `${bytes || 0}B`;
+            if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)}KB`;
+            return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
+        }
+
+        /**
+         * 숫자를 지정된 최솟값~최댓값 범위 안으로 안전하게 제한하는 함수
+         */
+        function clampNumber(val, min, max, fallback) {
+            const num = Number(val);
+            if (!Number.isFinite(num)) return fallback;
+            return Math.min(max, Math.max(min, num));
+        }
+
+        /**
+         * [보안 핵심] 안전한 래스터 이미지 Data URL인지 검사하는 함수
+         * - 악성 스크립트가 숨을 수 있는 SVG(image/svg+xml)나 변조된 문자열을 차단합니다.
+         * - 오직 png, jpeg, jpg, gif, webp 형식의 Base64 이미지만 통과시킵니다.
+         */
+        function isSafeRasterImageDataUrl(url) {
+            if (typeof url !== 'string') return false;
+            return /^data:image\/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(url.trim());
+        }
+
+        /**
+         * [보안 핵심] HTML 특수문자를 안전한 글자로 치환 (XSS 악성 스크립트 삽입 방지)
+         */
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        /**
+         * 값이 비어 있으면 빨간색 '확인필요', 값이 있으면 안전한 원문 HTML 반환
+         */
+        function formatValueHtml(val) {
+            if (val === null || val === undefined || String(val).trim() === '') {
+                return '<span class="needs-check">확인필요</span>';
+            }
+            return escapeHtml(val);
+        }
+
+        /**
+         * 값이 비어 있으면 '확인필요', 값이 있으면 원문 그대로 일반 텍스트 반환
+         */
+        function formatValueText(val) {
+            if (val === null || val === undefined || String(val).trim() === '') {
+                return '확인필요';
+            }
+            return String(val);
+        }
+
+        /**
+         * ID로 안내 항목 객체 찾기
+         */
+        function getFieldById(id) {
+            return state.fields.find(f => f.id === id);
+        }
+
+        /**
+         * 기본 인사말 문구 생성 ('학부모(보호자)' 표기 일괄 적용)
+         */
+        function buildDefaultGreetingText() {
+            const eventField = getFieldById('eventName');
+            const eventName = (eventField && eventField.enabled && eventField.value.trim() !== '')
+                ? eventField.value
+                : '확인필요';
+
+            return `학부모(보호자)님, 안녕하십니까?\n항상 본교 교육 활동에 깊은 관심과 따뜻한 성원을 보내주시는 학부모(보호자)님께 진심으로 감사드립니다.\n본교에서는 학생들의 즐겁고 유익한 학교생활을 위하여 아래와 같이 '${eventName}' 행사를 실시하고자 하오니, 내용을 확인하시고 기한 내에 회신서를 제출해 주시기 바랍니다.`;
+        }
+
+        /**
+         * 일반 텍스트를 편집창용 안전한 HTML로 변환 (줄바꿈 유지)
+         */
+        function textToGreetingHtml(text) {
+            return escapeHtml(text).replace(/\r?\n/g, '<br>');
+        }
+
+        /* =====================================================================
+         * 4-1. [2단계 신규] <canvas> 기반 이미지 자동 리사이징 · 용량 압축 엔진
+         * ===================================================================== */
+
+        /**
+         * 이미지 파일을 목적(배너 / 직인 / 본문 첨부)에 맞게 자동으로 리사이징·압축하는 함수
+         * - 대용량 화면 캡처나 고화질 사진을 A4 인쇄에 선명하면서도 가벼운 크기로 줄여줍니다.
+         * - 압축본이 오히려 원본보다 크면 원본을 그대로 유지합니다.
+         * @param {File} file 사용자가 선택한 이미지 파일
+         * @param {Object} options { maxWidth, maxHeight, quality, preserveTransparency }
+         * @returns {Promise<{ dataUrl: string, originalBytes: number, compressedBytes: number, wasCompressed: boolean }>}
+         */
+        function compressImageFile(file, options) {
+            const {
+                maxWidth = 1200,
+                maxHeight = 1600,
+                quality = 0.86,
+                preserveTransparency = false
+            } = options || {};
+
+            return new Promise((resolve, reject) => {
+                if (!file || !/^image\/(png|jpeg|jpg|gif|webp)$/i.test(file.type)) {
+                    reject(new Error('PNG, JPG, GIF, WEBP 이미지 파일만 사용할 수 있습니다.'));
+                    return;
+                }
+                if (file.size > MAX_IMAGE_FILE_BYTES) {
+                    reject(new Error('이미지 용량이 너무 큽니다. (최대 20MB 이하 파일만 가능)'));
+                    return;
+                }
+
+                const reader = new FileReader();
+                reader.onerror = () => reject(new Error('이미지 파일을 읽는 중 오류가 발생했습니다.'));
+                reader.onload = (event) => {
+                    const originalDataUrl = event.target.result;
+                    if (!isSafeRasterImageDataUrl(originalDataUrl)) {
+                        reject(new Error('허용되지 않는 이미지 형식입니다.'));
+                        return;
+                    }
+
+                    // 애니메이션 GIF는 원본 유지
+                    if (file.type === 'image/gif') {
+                        resolve({
+                            dataUrl: originalDataUrl,
+                            originalBytes: file.size,
+                            compressedBytes: file.size,
+                            wasCompressed: false
+                        });
+                        return;
+                    }
+
+                    const img = new Image();
+                    img.onerror = () => reject(new Error('손상되었거나 열 수 없는 이미지입니다.'));
+                    img.onload = () => {
+                        let targetWidth = img.naturalWidth || img.width;
+                        let targetHeight = img.naturalHeight || img.height;
+
+                        // 지정된 최대 가로/세로 크기를 넘으면 비율을 유지하며 축소
+                        const widthRatio = maxWidth / targetWidth;
+                        const heightRatio = maxHeight / targetHeight;
+                        const scale = Math.min(1, widthRatio, heightRatio);
+
+                        targetWidth = Math.max(1, Math.round(targetWidth * scale));
+                        targetHeight = Math.max(1, Math.round(targetHeight * scale));
+
+                        const canvas = document.createElement('canvas');
+                        canvas.width = targetWidth;
+                        canvas.height = targetHeight;
+                        const ctx = canvas.getContext('2d');
+
+                        if (!ctx) {
+                            resolve({
+                                dataUrl: originalDataUrl,
+                                originalBytes: file.size,
+                                compressedBytes: file.size,
+                                wasCompressed: false
+                            });
+                            return;
+                        }
+
+                        // 투명 배경을 유지하지 않는 경우(배너·캡처 등) 흰 종이 배경을 깔고 JPEG로 고효율 압축
+                        const outputMime = preserveTransparency ? 'image/png' : 'image/jpeg';
+                        if (!preserveTransparency) {
+                            ctx.fillStyle = '#ffffff';
+                            ctx.fillRect(0, 0, targetWidth, targetHeight);
+                        }
+                        ctx.imageSmoothingEnabled = true;
+                        ctx.imageSmoothingQuality = 'high';
+                        ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+                        const compressedDataUrl = preserveTransparency
+                            ? canvas.toDataURL('image/png')
+                            : canvas.toDataURL(outputMime, quality);
+
+                        // Base64 문자열 길이로 대략적인 실제 바이트 용량 계산
+                        const estimateBytes = (dataUrl) => {
+                            const commaIdx = dataUrl.indexOf(',');
+                            const b64Len = commaIdx >= 0 ? dataUrl.length - commaIdx - 1 : dataUrl.length;
+                            return Math.round((b64Len * 3) / 4);
+                        };
+
+                        const origEst = estimateBytes(originalDataUrl);
+                        const compEst = estimateBytes(compressedDataUrl);
+
+                        // 크기를 줄였거나 용량이 더 작아진 경우에만 압축본 채택
+                        if ((scale < 1 || compEst < origEst) && isSafeRasterImageDataUrl(compressedDataUrl)) {
+                            resolve({
+                                dataUrl: compressedDataUrl,
+                                originalBytes: file.size,
+                                compressedBytes: compEst,
+                                wasCompressed: compEst < origEst * 0.95 || scale < 1
+                            });
+                        } else {
+                            resolve({
+                                dataUrl: originalDataUrl,
+                                originalBytes: file.size,
+                                compressedBytes: origEst,
+                                wasCompressed: false
+                            });
+                        }
+                    };
+                    img.src = originalDataUrl;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        /* =====================================================================
+         * 4-2. [2단계 신규] 자동 임시저장 (sessionStorage) 및 작업 파일(.json) 저장/불러오기
+         * ===================================================================== */
+
+        /**
+         * 현재 문서 상태를 저장 가능한 안전한 JSON 객체로 추출하는 함수
+         * - [보안 핵심] 학교장 직인(sealDataUrl)은 절대로 문서 백업 데이터에 포함하지 않습니다!
+         *   (동료 교사와 작업 파일을 주고받을 때 직인 이미지가 함께 유출되는 것을 원천 차단합니다.)
+         */
+        function buildSerializableDocument() {
+            return {
+                app: 'SNWriter',
+                version: 3,
+                savedAt: new Date().toISOString(),
+                title: state.title,
+                subtitle: state.subtitle,
+                title1Size: state.title1Size,
+                title2Size: state.title2Size,
+                greeting: sanitizeGreetingHtml(state.greeting),
+                sendDate: state.sendDate,
+                promoText: state.promoText,
+                includeReply: state.includeReply,
+                reply: {
+                    type: String(state.reply.type || 'participate'),
+                    titleText: String(state.reply.titleText || ''),
+                    questionLabel: String(state.reply.questionLabel || ''),
+                    option1: String(state.reply.option1 || ''),
+                    option2: String(state.reply.option2 || ''),
+                    reasonLabel: String(state.reply.reasonLabel || ''),
+                    showReason: Boolean(state.reply.showReason),
+                    statementText: String(state.reply.statementText || '')
+                },
+                showBelowHeading: state.showBelowHeading,
+                printMode: state.printMode,
+                fontScale: state.fontScale,
+                fontId: state.fontId,
+                fields: state.fields.map(f => ({
+                    id: String(f.id || ('custom_' + Date.now())),
+                    label: String(f.label || '항목'),
+                    value: String(f.value || ''),
+                    enabled: Boolean(f.enabled),
+                    isDefault: Boolean(f.isDefault),
+                    placeholder: String(f.placeholder || '')
+                }))
+            };
+        }
+
+        /**
+         * [3단계] 회신서 유형 버튼(참가/동의/희망/자유수정)의 선택 스타일만 갱신하는 함수
+         */
+        function updateReplyTypeButtonsUI() {
+            replyReasonLabelInput.disabled = !state.reply.showReason;
+            replyReasonLabelInput.classList.toggle('opacity-50', !state.reply.showReason);
+
+            replyTypeButtons.forEach((btn) => {
+                const isActive = btn.dataset.replyType === state.reply.type;
+                btn.className = isActive
+                    ? 'reply-type-btn px-2 py-1.5 text-xs font-bold rounded-lg border border-indigo-600 bg-indigo-50 text-indigo-800 shadow-sm transition-all cursor-pointer'
+                    : 'reply-type-btn px-2 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 transition-all cursor-pointer';
+            });
+        }
+
+        /**
+         * [3단계] state.reply 값을 좌측 회신서 입력칸과 유형 버튼 UI에 반영하는 함수
+         */
+        function syncReplyInputsFromState() {
+            replyTitleInput.value = state.reply.titleText;
+            replyQuestionInput.value = state.reply.questionLabel;
+            replyOption1Input.value = state.reply.option1;
+            replyOption2Input.value = state.reply.option2;
+            replyShowReasonCheckbox.checked = Boolean(state.reply.showReason);
+            replyReasonLabelInput.value = state.reply.reasonLabel;
+            replyStatementInput.value = state.reply.statementText;
+            updateReplyTypeButtonsUI();
+        }
+
+        /**
+         * [3단계] 회신서 문구 안의 '{행사}' 자리표시자를 안전한 HTML(또는 확인필요 배지)로 치환
+         */
+        function formatReplyTemplateHtml(template, eventHtml) {
+            const safeTemplate = escapeHtml(String(template || ''));
+            return safeTemplate.replace(/\{행사\}/g, eventHtml);
+        }
+
+        /**
+         * [3단계] 회신서 문구 안의 '{행사}' 자리표시자를 일반 텍스트로 치환
+         */
+        function formatReplyTemplateText(template, eventText) {
+            return String(template || '').replace(/\{행사\}/g, eventText);
+        }
+
+        /**
+         * 외부(.json) 또는 임시저장소에서 읽어온 문서 데이터를 철저히 검증한 뒤 화면에 복원하는 함수
+         */
+        function applyLoadedDocument(rawData) {
+            if (!rawData || typeof rawData !== 'object') {
+                throw new Error('올바른 가정통신문 작업 파일 형식이 아닙니다.');
+            }
+
+            // 1) 모든 필드를 안전하게 검증 및 정제
+            state.title = typeof rawData.title === 'string' ? rawData.title : '';
+            state.subtitle = typeof rawData.subtitle === 'string' ? rawData.subtitle : '';
+            state.title1Size = clampNumber(rawData.title1Size, 14, 32, 20);
+            state.title2Size = clampNumber(rawData.title2Size, 11, 24, 14);
+            state.greeting = typeof rawData.greeting === 'string'
+                ? sanitizeGreetingHtml(rawData.greeting)
+                : textToGreetingHtml(buildDefaultGreetingText());
+            state.sendDate = typeof rawData.sendDate === 'string' ? rawData.sendDate : getTodayFormattedDate();
+            state.promoText = typeof rawData.promoText === 'string' ? rawData.promoText : '';
+            state.includeReply = typeof rawData.includeReply === 'boolean' ? rawData.includeReply : true;
+            if (rawData.reply && typeof rawData.reply === 'object') {
+                const defaultReply = createDefaultReplyState('participate');
+                const loadedType = ['participate', 'consent', 'survey', 'custom'].includes(rawData.reply.type)
+                    ? rawData.reply.type
+                    : 'participate';
+                state.reply = {
+                    type: loadedType,
+                    titleText: typeof rawData.reply.titleText === 'string' ? rawData.reply.titleText : defaultReply.titleText,
+                    questionLabel: typeof rawData.reply.questionLabel === 'string' ? rawData.reply.questionLabel : defaultReply.questionLabel,
+                    option1: typeof rawData.reply.option1 === 'string' ? rawData.reply.option1 : defaultReply.option1,
+                    option2: typeof rawData.reply.option2 === 'string' ? rawData.reply.option2 : defaultReply.option2,
+                    reasonLabel: typeof rawData.reply.reasonLabel === 'string' ? rawData.reply.reasonLabel : defaultReply.reasonLabel,
+                    showReason: typeof rawData.reply.showReason === 'boolean' ? rawData.reply.showReason : true,
+                    statementText: typeof rawData.reply.statementText === 'string' ? rawData.reply.statementText : defaultReply.statementText
+                };
+            } else {
+                // 2단계 이전 버전(.json) 파일도 오류 없이 기본 회신서로 복원
+                state.reply = createDefaultReplyState('participate');
+            }
+            state.showBelowHeading = typeof rawData.showBelowHeading === 'boolean' ? rawData.showBelowHeading : true;
+            state.printMode = ['1page', '2page', 'auto'].includes(rawData.printMode) ? rawData.printMode : '1page';
+            state.fontScale = clampNumber(rawData.fontScale, 85, 125, 100);
+            state.fontId = Object.prototype.hasOwnProperty.call(FONT_OPTIONS, rawData.fontId) ? rawData.fontId : 'nanumGothic';
+
+            if (Array.isArray(rawData.fields) && rawData.fields.length > 0) {
+                // 과도한 항목 수로 인한 화면 멈춤 방지 (최대 40개 제한)
+                state.fields = rawData.fields.slice(0, 40).map((f, i) => ({
+                    id: (f && typeof f.id === 'string' && f.id.trim()) ? f.id.trim() : `custom_${Date.now()}_${i}`,
+                    label: (f && typeof f.label === 'string' && f.label.trim()) ? f.label.trim() : `항목 ${i + 1}`,
+                    value: (f && typeof f.value === 'string') ? f.value : '',
+                    enabled: f ? Boolean(f.enabled) : true,
+                    isDefault: f ? Boolean(f.isDefault) : false,
+                    placeholder: (f && typeof f.placeholder === 'string') ? f.placeholder : ''
+                }));
+            } else {
+                state.fields = INITIAL_FIELDS.map(item => ({ ...item }));
+            }
+
+            // 2) 좌측 입력 컨트롤 UI에 복원된 값 동기화
+            clearSelectedInlineImg();
+            docTitleInput.value = state.title;
+            docSubtitleInput.value = state.subtitle;
+            title1SizeRange.value = String(state.title1Size);
+            title1SizeValue.textContent = `${state.title1Size}px`;
+            title2SizeRange.value = String(state.title2Size);
+            title2SizeValue.textContent = `${state.title2Size}px`;
+            greetingInput.innerHTML = state.greeting;
+            sendDateInput.value = state.sendDate;
+            sendDatePicker.value = '';
+            promoInput.value = state.promoText;
+            toggleBelowHeading.checked = state.showBelowHeading;
+            fontScaleRange.value = String(state.fontScale);
+            syncReplyInputsFromState();
+
+            renderFieldInputs();
+            renderPreview({ skipDraftSave: true });
+            applyPrintSettings({ skipDraftSave: true });
+        }
+
+        /**
+         * 작업 내용을 sessionStorage에 자동 임시저장 (디바운스 적용: 타이핑이 잠깐 멈추면 저장)
+         * - 새로고침(F5) 실수로부터 작업을 안전하게 보호하며, 탭을 닫으면 자동 삭제되어 공용 PC에서도 안전합니다.
+         */
+        function scheduleDraftAutoSave() {
+            if (draftSaveTimer) clearTimeout(draftSaveTimer);
+            draftSaveTimer = setTimeout(() => {
+                try {
+                    const doc = buildSerializableDocument();
+                    sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(doc));
+
+                    const now = new Date();
+                    const hh = String(now.getHours()).padStart(2, '0');
+                    const mm = String(now.getMinutes()).padStart(2, '0');
+                    draftStatusBadge.textContent = `임시저장됨 ${hh}:${mm} (탭 종료 시 삭제)`;
+                    draftStatusBadge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+                } catch (err) {
+                    draftStatusBadge.textContent = '임시저장 용량 초과 (작업 저장 권장)';
+                    draftStatusBadge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200';
+                }
+            }, 350);
+        }
+
+        /**
+         * 현재 가정통신문을 .json 작업 파일로 다운로드하는 함수
+         */
+        function exportDocumentAsJson() {
+            const doc = buildSerializableDocument();
+            const jsonString = JSON.stringify(doc, null, 2);
+            const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+
+            // 파일명 생성: 가정통신문_제목_YYYYMMDD.json (안전하지 않은 문자 제거)
+            const now = new Date();
+            const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+            const safeTitle = (state.title || '제목없음')
+                .trim()
+                .replace(/[\\/:*?"<>|\r\n]+/g, '_')
+                .slice(0, 28);
+
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `가정통신문_${safeTitle}_${ymd}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+            showToast('작업 파일(.json)이 저장되었습니다. (보안을 위해 직인은 제외됨)');
+        }
+
+        btnExportJson.addEventListener('click', exportDocumentAsJson);
+
+        importJsonInput.addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            e.target.value = '';
+            if (!file) return;
+
+            if (file.size > MAX_JSON_FILE_BYTES) {
+                showToast('파일 용량이 너무 큽니다. (10MB 이하의 작업 파일만 가능)');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onerror = () => showToast('작업 파일을 읽는 중 오류가 발생했습니다.');
+            reader.onload = (event) => {
+                try {
+                    const parsed = JSON.parse(event.target.result);
+                    if (!parsed || (parsed.app && parsed.app !== 'SNWriter')) {
+                        throw new Error('가정통신문 자동 생성기에서 저장한 파일이 아닙니다.');
+                    }
+                    applyLoadedDocument(parsed);
+                    scheduleDraftAutoSave();
+                    showToast('저장해 둔 가정통신문 작업을 성공적으로 불러왔습니다.');
+                } catch (err) {
+                    showToast(err.message || '올바른 작업 파일(.json)이 아닙니다.');
+                }
+            };
+            reader.readAsText(file, 'utf-8');
+        });
+
+        /* =====================================================================
+         * 5. 안내 내용(표 · 서식 · 이미지) 정제 및 변환 로직
+         * ===================================================================== */
+
+        /**
+         * 탭(Tab)으로 구분된 엑셀·한글 표 텍스트(TSV)를 깔끔한 HTML 표로 변환
+         */
+        function parseTsvToTableHtml(plainData) {
+            if (!plainData || !plainData.includes('\t')) return '';
+            const rawLines = plainData.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+            const lines = rawLines.filter((line) => line.trim() !== '');
+            if (lines.length === 0) return '';
+
+            const hasTabRow = lines.some((line) => line.includes('\t'));
+            if (!hasTabRow) return '';
+
+            const rows = lines.map((line) => line.split('\t'));
+            const maxCols = Math.max(...rows.map((r) => r.length));
+            if (maxCols < 2) return '';
+
+            let html = '<table class="newsletter-table"><tbody>';
+            rows.forEach((cols, rowIdx) => {
+                html += '<tr>';
+                for (let c = 0; c < maxCols; c++) {
+                    const cellText = cols[c] !== undefined ? escapeHtml(cols[c].trim()) : '';
+                    const tag = rowIdx === 0 ? 'th' : 'td';
+                    html += `<${tag}>${cellText || '&nbsp;'}</${tag}>`;
+                }
+                html += '</tr>';
+            });
+            html += '</tbody></table>';
+            return html;
+        }
+
+        /**
+         * 표 셀 내부의 텍스트와 기본 서식(줄바꿈, 굵게, 밑줄, 안전한 글자색)만 추출
+         */
+        function sanitizeInlineCellContent(node) {
+            const parts = [];
+            node.childNodes.forEach((child) => {
+                if (child.nodeType === Node.TEXT_NODE) {
+                    const text = child.textContent.replace(/\u00A0/g, ' ');
+                    parts.push(escapeHtml(text));
+                } else if (child.nodeType === Node.ELEMENT_NODE) {
+                    const tag = child.tagName.toUpperCase();
+                    if (tag === 'BR') {
+                        parts.push('<br>');
+                    } else if (tag === 'P' || tag === 'DIV') {
+                        const inner = sanitizeInlineCellContent(child).trim();
+                        if (inner) {
+                            if (parts.length > 0 && !parts[parts.length - 1].endsWith('<br>')) {
+                                parts.push('<br>');
+                            }
+                            parts.push(inner);
+                        }
+                    } else if (tag === 'STRONG' || tag === 'B') {
+                        const inner = sanitizeInlineCellContent(child);
+                        if (inner) parts.push(`<strong>${inner}</strong>`);
+                    } else if (tag === 'U') {
+                        const inner = sanitizeInlineCellContent(child);
+                        if (inner) parts.push(`<u>${inner}</u>`);
+                    } else if (tag === 'SPAN' || tag === 'FONT') {
+                        const rawColor = ((child.style && child.style.color) || child.getAttribute('color') || '').trim();
+                        const inner = sanitizeInlineCellContent(child);
+                        if (inner && /^(#[0-9a-fA-F]{3,6}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))$/.test(rawColor)) {
+                            parts.push(`<span style="color:${rawColor}">${inner}</span>`);
+                        } else {
+                            parts.push(inner);
+                        }
+                    } else {
+                        parts.push(sanitizeInlineCellContent(child));
+                    }
+                }
+            });
+            return parts.join('').replace(/^(<br>)+|(<br>)+$/g, '');
+        }
+
+        /**
+         * 외부에서 붙여넣은 HTML 표에서 불필요한 서식을 제거하고 병합(colspan/rowspan)만 유지
+         */
+        function sanitizeTableElement(sourceTable) {
+            const cleanTable = document.createElement('table');
+            cleanTable.className = 'newsletter-table';
+
+            const rows = sourceTable.querySelectorAll('tr');
+            if (rows.length === 0) return null;
+
+            const tbody = document.createElement('tbody');
+            rows.forEach((tr) => {
+                const cells = tr.querySelectorAll(':scope > th, :scope > td');
+                if (cells.length === 0) return;
+
+                const cleanTr = document.createElement('tr');
+                cells.forEach((cell) => {
+                    const tagName = cell.tagName.toLowerCase() === 'th' ? 'th' : 'td';
+                    const cleanCell = document.createElement(tagName);
+
+                    const colspan = parseInt(cell.getAttribute('colspan'), 10);
+                    const rowspan = parseInt(cell.getAttribute('rowspan'), 10);
+                    if (colspan > 1) cleanCell.setAttribute('colspan', String(colspan));
+                    if (rowspan > 1) cleanCell.setAttribute('rowspan', String(rowspan));
+
+                    const cellHtml = sanitizeInlineCellContent(cell);
+                    cleanCell.innerHTML = cellHtml || '&nbsp;';
+                    cleanTr.appendChild(cleanCell);
+                });
+                tbody.appendChild(cleanTr);
+            });
+
+            if (tbody.children.length === 0) return null;
+            cleanTable.appendChild(tbody);
+            return cleanTable;
+        }
+
+        /**
+         * [보안 핵심] 안내 내용 HTML 전체를 안전하게 정제하는 함수
+         * - 허용 목록: 텍스트, 줄바꿈, 굵게, 밑줄, 좌/가운데/우 정렬, 안전한 글자색, 정제된 표, 안전한 래스터 이미지
+         * - 차단 목록: script, style, iframe, SVG 스크립트, 이벤트 속성(onclick 등) 모두 차단
+         */
+        function sanitizeGreetingHtml(rawHtml) {
+            if (!rawHtml) return '';
+            const temp = document.createElement('div');
+            temp.innerHTML = rawHtml;
+
+            const output = document.createElement('div');
+
+            function getSafeAlign(el) {
+                const align = (el.style && el.style.textAlign) || el.getAttribute('align') || '';
+                const lower = align.toLowerCase().trim();
+                return ['left', 'center', 'right'].includes(lower) ? lower : '';
+            }
+
+            function getSafeColor(el) {
+                const raw = (el.style && el.style.color) || el.getAttribute('color') || '';
+                const trimmed = raw.trim();
+                if (/^(#[0-9a-fA-F]{3,6}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))$/.test(trimmed)) {
+                    return trimmed;
+                }
+                return '';
+            }
+
+            function walk(parentNode, targetParent) {
+                parentNode.childNodes.forEach((child) => {
+                    if (child.nodeType === Node.TEXT_NODE) {
+                        targetParent.appendChild(document.createTextNode(child.textContent));
+                    } else if (child.nodeType === Node.ELEMENT_NODE) {
+                        const tag = child.tagName.toUpperCase();
+                        if (['SCRIPT', 'STYLE', 'META', 'LINK', 'IFRAME', 'OBJECT', 'EMBED'].includes(tag)) {
+                            return;
+                        }
+                        if (tag === 'TABLE') {
+                            const cleanTable = sanitizeTableElement(child);
+                            if (cleanTable) targetParent.appendChild(cleanTable);
+                        } else if (tag === 'IMG') {
+                            const src = child.getAttribute('src') || '';
+                            if (isSafeRasterImageDataUrl(src)) {
+                                const img = document.createElement('img');
+                                img.src = src;
+                                img.alt = child.getAttribute('alt') || '첨부 이미지';
+                                img.className = 'newsletter-inline-img';
+                                const w = (child.style && child.style.width) || '';
+                                img.style.width = /^\d{1,3}%$/.test(w) ? w : '100%';
+                                targetParent.appendChild(img);
+                            }
+                        } else if (tag === 'BR') {
+                            targetParent.appendChild(document.createElement('br'));
+                        } else if (tag === 'DIV' || tag === 'P') {
+                            const block = document.createElement('div');
+                            const safeAlign = getSafeAlign(child);
+                            if (safeAlign) block.style.textAlign = safeAlign;
+                            walk(child, block);
+                            targetParent.appendChild(block);
+                        } else if (tag === 'STRONG' || tag === 'B') {
+                            const strong = document.createElement('strong');
+                            walk(child, strong);
+                            targetParent.appendChild(strong);
+                        } else if (tag === 'U') {
+                            const u = document.createElement('u');
+                            walk(child, u);
+                            targetParent.appendChild(u);
+                        } else if (tag === 'SPAN' || tag === 'FONT') {
+                            const safeColor = getSafeColor(child);
+                            if (safeColor) {
+                                const span = document.createElement('span');
+                                span.style.color = safeColor;
+                                walk(child, span);
+                                targetParent.appendChild(span);
+                            } else {
+                                walk(child, targetParent);
+                            }
+                        } else {
+                            walk(child, targetParent);
+                        }
+                    }
+                });
+            }
+
+            walk(temp, output);
+            return output.innerHTML;
+        }
+
+        /**
+         * 안내 내용이 완전히 비어 있는지 확인 (텍스트, 표, 이미지가 모두 없을 때만 true)
+         */
+        function isGreetingEmpty(html) {
+            if (!html) return true;
+            const temp = document.createElement('div');
+            temp.innerHTML = html;
+            if (temp.querySelector('table, img')) return false;
+            return temp.textContent.replace(/\u00A0/g, '').trim() === '';
+        }
+
+        /**
+         * 안내 내용 HTML(표·이미지 포함)을 최종본 복사용 일반 텍스트로 변환
+         */
+        function greetingHtmlToPlainText(html) {
+            if (isGreetingEmpty(html)) return '확인필요';
+            const temp = document.createElement('div');
+            temp.innerHTML = sanitizeGreetingHtml(html);
+
+            const lines = [];
+            function extract(node) {
+                let currentLine = '';
+                const flushLine = () => {
+                    if (currentLine !== '') {
+                        lines.push(currentLine);
+                        currentLine = '';
+                    }
+                };
+
+                node.childNodes.forEach((child) => {
+                    if (child.nodeType === Node.TEXT_NODE) {
+                        currentLine += child.textContent;
+                    } else if (child.nodeType === Node.ELEMENT_NODE) {
+                        const tag = child.tagName.toUpperCase();
+                        if (tag === 'BR') {
+                            lines.push(currentLine);
+                            currentLine = '';
+                        } else if (tag === 'IMG') {
+                            flushLine();
+                            lines.push('[첨부 이미지]');
+                        } else if (tag === 'TABLE') {
+                            flushLine();
+                            const rows = child.querySelectorAll('tr');
+                            rows.forEach((tr) => {
+                                const cells = Array.from(tr.querySelectorAll('th, td')).map(c =>
+                                    c.textContent.replace(/\s+/g, ' ').trim()
+                                );
+                                lines.push('| ' + cells.join(' | ') + ' |');
+                            });
+                        } else if (tag === 'DIV' || tag === 'P') {
+                            flushLine();
+                            extract(child);
+                        } else {
+                            currentLine += child.textContent;
+                        }
+                    }
+                });
+                flushLine();
+            }
+
+            extract(temp);
+            return lines.join('\n').trim() || '확인필요';
+        }
+
+        /**
+         * 현재 커서 위치에 정제된 HTML 삽입
+         */
+        function insertHtmlAtCursor(html) {
+            const selection = window.getSelection();
+            if (!selection || selection.rangeCount === 0) {
+                greetingInput.insertAdjacentHTML('beforeend', html);
+                return;
+            }
+            const range = selection.getRangeAt(0);
+            range.deleteContents();
+
+            const temp = document.createElement('div');
+            temp.innerHTML = html;
+            const frag = document.createDocumentFragment();
+            let lastNode = null;
+            while (temp.firstChild) {
+                lastNode = frag.appendChild(temp.firstChild);
+            }
+            range.insertNode(frag);
+
+            if (lastNode) {
+                range.setStartAfter(lastNode);
+                range.collapse(true);
+                selection.removeAllRanges();
+                selection.addRange(range);
+            }
+        }
+
+        /* =====================================================================
+         * 6. 상단 배너 관리 로직 (2단계: 자동 리사이징·압축 적용)
+         * ===================================================================== */
+
+        function showCustomBanner(dataUrl) {
+            if (!isSafeRasterImageDataUrl(dataUrl)) {
+                showDefaultBanner();
+                return;
+            }
+            customHeaderImage.src = dataUrl;
+            attachedHeaderImageWrapper.classList.add('hidden');
+            bannerMissingGuide.classList.add('hidden');
+            customHeaderImageWrapper.classList.remove('hidden');
+            btnRestoreHeader.classList.remove('hidden');
+            headerStatusBadge.textContent = '배너 저장·적용 중';
+            headerStatusBadge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+        }
+
+        function showDefaultBanner() {
+            customHeaderImageWrapper.classList.add('hidden');
+            customHeaderImage.removeAttribute('src');
+            btnRestoreHeader.classList.add('hidden');
+            headerStatusBadge.textContent = '기본 배너 (상단베너_3.png)';
+            headerStatusBadge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800';
+
+            attachedHeaderImageWrapper.classList.remove('hidden');
+            bannerMissingGuide.classList.add('hidden');
+            attachedHeaderImage.src = '상단베너_3.png';
+        }
+
+        attachedHeaderImage.addEventListener('error', () => {
+            if (customHeaderImageWrapper.classList.contains('hidden')) {
+                attachedHeaderImageWrapper.classList.add('hidden');
+                bannerMissingGuide.classList.remove('hidden');
+                requestAnimationFrame(updatePageEstimate);
+            }
+        });
+
+        attachedHeaderImage.addEventListener('load', () => {
+            if (customHeaderImageWrapper.classList.contains('hidden')) {
+                bannerMissingGuide.classList.add('hidden');
+                attachedHeaderImageWrapper.classList.remove('hidden');
+                requestAnimationFrame(updatePageEstimate);
+            }
+        });
+
+        customHeaderImage.addEventListener('load', () => {
+            requestAnimationFrame(updatePageEstimate);
+        });
+
+        bannerMissingGuide.addEventListener('click', () => headerImageInput.click());
+        bannerMissingGuide.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            bannerMissingGuide.classList.add('border-indigo-600', 'bg-indigo-100/70');
+        });
+        bannerMissingGuide.addEventListener('dragleave', () => {
+            bannerMissingGuide.classList.remove('border-indigo-600', 'bg-indigo-100/70');
+        });
+        bannerMissingGuide.addEventListener('drop', (e) => {
+            e.preventDefault();
+            bannerMissingGuide.classList.remove('border-indigo-600', 'bg-indigo-100/70');
+            const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+            handleBannerFile(file);
+        });
+
+        async function handleBannerFile(file) {
+            if (!file) return;
+            try {
+                // 배너는 A4 상단 폭에 선명하게 인쇄되도록 가로 최대 1400px, JPEG 품질 90%로 최적화
+                const result = await compressImageFile(file, {
+                    maxWidth: 1400,
+                    maxHeight: 600,
+                    quality: 0.90,
+                    preserveTransparency: false
+                });
+
+                try {
+                    localStorage.setItem(BANNER_STORAGE_KEY, result.dataUrl);
+                } catch (e) {
+                    showToast('배너 용량이 커서 이번 세션에만 적용됩니다.');
+                }
+
+                showCustomBanner(result.dataUrl);
+                requestAnimationFrame(updatePageEstimate);
+
+                if (result.wasCompressed) {
+                    showToast(`상단 배너가 최적화되어 적용되었습니다. (${formatBytes(result.originalBytes)} → ${formatBytes(result.compressedBytes)})`);
+                } else {
+                    showToast('상단 배너 이미지가 적용되었습니다.');
+                }
+            } catch (err) {
+                showToast(err.message || '배너 이미지를 처리할 수 없습니다.');
+            }
+        }
+
+        headerImageInput.addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            handleBannerFile(file);
+            e.target.value = '';
+        });
+
+        btnRestoreHeader.addEventListener('click', () => {
+            try {
+                localStorage.removeItem(BANNER_STORAGE_KEY);
+            } catch (e) {}
+            showDefaultBanner();
+            requestAnimationFrame(updatePageEstimate);
+            showToast('기본 배너(상단베너_3.png)로 복원되었습니다.');
+        });
+
+        /* =====================================================================
+         * 7. 학교장 직인 보안 저장 및 관리 로직 (2단계: 투명 PNG 리사이징 적용)
+         * ===================================================================== */
+
+        function persistSealSecurely() {
+            try {
+                if (!state.sealDataUrl) {
+                    sessionStorage.removeItem(SEAL_STORAGE_KEY);
+                    localStorage.removeItem(SEAL_STORAGE_KEY);
+                    return;
+                }
+
+                sessionStorage.setItem(SEAL_STORAGE_KEY, state.sealDataUrl);
+
+                if (state.rememberSeal) {
+                    localStorage.setItem(SEAL_STORAGE_KEY, state.sealDataUrl);
+                } else {
+                    localStorage.removeItem(SEAL_STORAGE_KEY);
+                }
+            } catch (err) {
+                showToast('직인 이미지 용량이 커서 브라우저 저장을 건너뛰고 현재 화면에만 적용합니다.');
+            }
+        }
+
+        function updateSealUI() {
+            rememberSealCheckbox.checked = state.rememberSeal;
+
+            if (state.sealDataUrl) {
+                sealStatusBadge.textContent = state.rememberSeal ? '직인 적용 중 (PC 기억)' : '직인 적용 중 (임시)';
+                sealStatusBadge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+                btnRemoveSeal.classList.remove('hidden');
+                sealSizeWrapper.classList.remove('hidden');
+                sealSizeRange.value = String(state.sealSize);
+                sealSizeValue.textContent = `${state.sealSize}px`;
+            } else {
+                sealStatusBadge.textContent = '미첨부';
+                sealStatusBadge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-200 text-slate-600';
+                btnRemoveSeal.classList.add('hidden');
+                sealSizeWrapper.classList.add('hidden');
+            }
+        }
+
+        sealImageInput.addEventListener('change', async (e) => {
+            const file = e.target.files && e.target.files[0];
+            e.target.value = '';
+            if (!file) return;
+
+            try {
+                // 직인은 투명 배경을 유지(PNG)하면서 400×400 이하로 선명하게 최적화
+                const result = await compressImageFile(file, {
+                    maxWidth: 400,
+                    maxHeight: 400,
+                    preserveTransparency: true
+                });
+
+                state.sealDataUrl = result.dataUrl;
+                persistSealSecurely();
+                updateSealUI();
+                renderPreview({ skipDraftSave: true });
+                showToast("직인이 '장' 글자 정중앙에 안전하게 배치되었습니다.");
+            } catch (err) {
+                showToast(err.message || '직인 이미지를 처리할 수 없습니다.');
+            }
+        });
+
+        rememberSealCheckbox.addEventListener('change', (e) => {
+            state.rememberSeal = e.target.checked;
+            persistSealSecurely();
+            updateSealUI();
+            if (state.rememberSeal) {
+                showToast('개인 PC 전용 설정: 직인이 브라우저에 계속 기억됩니다.');
+            } else {
+                showToast('보안 설정: 탭을 닫으면 직인이 자동 삭제됩니다.');
+            }
+        });
+
+        sealSizeRange.addEventListener('input', (e) => {
+            state.sealSize = Number(e.target.value);
+            sealSizeValue.textContent = `${state.sealSize}px`;
+            renderPreview({ skipDraftSave: true });
+        });
+
+        btnRemoveSeal.addEventListener('click', () => {
+            state.sealDataUrl = '';
+            persistSealSecurely();
+            updateSealUI();
+            renderPreview({ skipDraftSave: true });
+            showToast('학교장 직인이 완전히 제거되었습니다.');
+        });
+
+        /* =====================================================================
+         * 8. 좌측 안내 항목 렌더링 (모든 변경이 즉시 미리보기에 반영되도록 통합)
+         * ===================================================================== */
+
+        function renderFieldInputs() {
+            schoolNameFieldContainer.innerHTML = '';
+            fieldsContainer.innerHTML = '';
+            let hasSchoolNameField = false;
+
+            state.fields.forEach((field, index) => {
+                const wrapper = document.createElement('div');
+                wrapper.className = `p-3 rounded-xl border transition-all ${
+                    field.enabled ? 'bg-white border-slate-200' : 'bg-slate-50 border-slate-200/70 opacity-60'
+                }`;
+
+                const topRow = document.createElement('div');
+                topRow.className = 'flex items-center justify-between gap-2 mb-1.5';
+
+                const leftLabel = document.createElement('label');
+                leftLabel.className = 'flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none';
+
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.checked = field.enabled;
+                checkbox.className = 'w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer';
+                checkbox.addEventListener('change', (e) => {
+                    state.fields[index].enabled = e.target.checked;
+                    renderFieldInputs();
+                    renderPreview();
+                });
+
+                const labelSpan = document.createElement('span');
+                labelSpan.textContent = field.label;
+
+                leftLabel.appendChild(checkbox);
+                leftLabel.appendChild(labelSpan);
+
+                if (field.id === 'schoolName') {
+                    const badge = document.createElement('span');
+                    badge.className = 'text-[10px] font-medium px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700';
+                    badge.textContent = '학교장명 적용';
+                    leftLabel.appendChild(badge);
+                }
+
+                const deleteBtn = document.createElement('button');
+                deleteBtn.type = 'button';
+                deleteBtn.textContent = '삭제';
+                deleteBtn.className = 'text-[11px] font-medium text-slate-400 hover:text-rose-600 px-1.5 py-0.5 rounded hover:bg-rose-50 transition-colors cursor-pointer';
+                deleteBtn.addEventListener('click', () => {
+                    const removedLabel = state.fields[index].label;
+                    state.fields.splice(index, 1);
+                    renderFieldInputs();
+                    renderPreview();
+                    showToast(`'${removedLabel}' 항목이 삭제되었습니다.`);
+                });
+
+                topRow.appendChild(leftLabel);
+                topRow.appendChild(deleteBtn);
+
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.value = field.value;
+                input.placeholder = field.placeholder || `${field.label} 내용을 입력하세요`;
+                input.disabled = !field.enabled;
+                input.className = 'w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 disabled:cursor-not-allowed';
+                input.addEventListener('input', (e) => {
+                    state.fields[index].value = e.target.value;
+                    renderPreview();
+                });
+
+                wrapper.appendChild(topRow);
+                wrapper.appendChild(input);
+
+                if (field.id === 'schoolName') {
+                    hasSchoolNameField = true;
+                    schoolNameFieldContainer.appendChild(wrapper);
+                } else {
+                    fieldsContainer.appendChild(wrapper);
+                }
+            });
+
+            schoolNameFieldContainer.classList.toggle('hidden', !hasSchoolNameField);
+        }
+
+        /* =====================================================================
+         * 9. 우측 가정통신문 미리보기 렌더링 (보안 강화: 안전한 DOM 조립)
+         * ===================================================================== */
+
+        function renderPrincipalElement() {
+            previewPrincipal.textContent = '';
+
+            const schoolField = getFieldById('schoolName');
+            const hasSchoolName = Boolean(schoolField && schoolField.enabled && schoolField.value.trim() !== '');
+
+            if (hasSchoolName) {
+                previewPrincipal.appendChild(document.createTextNode(schoolField.value));
+            } else {
+                const checkSpan = document.createElement('span');
+                checkSpan.className = 'needs-check';
+                checkSpan.textContent = '확인필요';
+                previewPrincipal.appendChild(checkSpan);
+            }
+
+            const jangSpan = document.createElement('span');
+            jangSpan.className = 'relative inline-block tracking-normal';
+            jangSpan.appendChild(document.createTextNode('장'));
+
+            if (state.sealDataUrl && isSafeRasterImageDataUrl(state.sealDataUrl)) {
+                const sealImg = document.createElement('img');
+                sealImg.src = state.sealDataUrl;
+                sealImg.alt = '학교장 직인';
+                sealImg.className = 'seal-overlay';
+                sealImg.style.width = `${state.sealSize}px`;
+                sealImg.style.height = `${state.sealSize}px`;
+                jangSpan.appendChild(sealImg);
+            }
+
+            previewPrincipal.appendChild(jangSpan);
+        }
+
+        function renderPreview(options) {
+            const skipDraftSave = Boolean(options && options.skipDraftSave);
+            const currentYear = new Date().getFullYear();
+
+            // 1. 문서 제목 (1단 주제목 + 2단 부제목) 및 개별 폰트 크기 적용
+            newsletterPaper.style.setProperty('--title1-size', `${state.title1Size}px`);
+            newsletterPaper.style.setProperty('--title2-size', `${state.title2Size}px`);
+            previewTitle.innerHTML = formatValueHtml(state.title);
+
+            if (state.subtitle && state.subtitle.trim() !== '') {
+                previewSubtitle.textContent = state.subtitle;
+                previewSubtitle.classList.remove('hidden');
+            } else {
+                previewSubtitle.textContent = '';
+                previewSubtitle.classList.add('hidden');
+            }
+
+            // 2. 인사말 (정제 함수를 통과한 안전한 HTML만 출력)
+            if (isGreetingEmpty(state.greeting)) {
+                previewGreeting.innerHTML = '<span class="needs-check">확인필요</span>';
+            } else {
+                previewGreeting.innerHTML = sanitizeGreetingHtml(state.greeting);
+                // 본문 안 이미지가 늦게 로드되더라도 높이를 다시 계산하도록 연결
+                previewGreeting.querySelectorAll('img').forEach((img) => {
+                    if (!img.complete) {
+                        img.addEventListener('load', () => requestAnimationFrame(updatePageEstimate), { once: true });
+                    }
+                });
+            }
+
+            // 3. 안내 내용 넘버링 목록
+            const activeListFields = state.fields.filter(f => f.enabled && f.id !== 'schoolName');
+            previewInfoList.textContent = '';
+
+            if (activeListFields.length === 0) {
+                previewInfoSection.classList.add('hidden');
+            } else {
+                previewInfoSection.classList.remove('hidden');
+                previewBelowHeading.classList.toggle('hidden', !state.showBelowHeading);
+
+                activeListFields.forEach((field, idx) => {
+                    const li = document.createElement('li');
+                    li.className = 'flex items-start gap-1.5';
+
+                    const labelSpan = document.createElement('span');
+                    labelSpan.className = 'font-bold shrink-0';
+                    labelSpan.textContent = `${idx + 1}. ${field.label}:`;
+
+                    const valueSpan = document.createElement('span');
+                    valueSpan.className = 'break-words';
+                    valueSpan.innerHTML = formatValueHtml(field.value);
+
+                    li.appendChild(labelSpan);
+                    li.appendChild(valueSpan);
+                    previewInfoList.appendChild(li);
+                });
+            }
+
+            // 4. 발행일 · 학교장명(직인 포함) · 하단 홍보문구
+            previewDate.innerHTML = formatValueHtml(state.sendDate);
+            renderPrincipalElement();
+
+            if (state.promoText && state.promoText.trim() !== '') {
+                previewPromo.textContent = state.promoText;
+                previewPromo.classList.remove('hidden');
+            } else {
+                previewPromo.textContent = '';
+                previewPromo.classList.add('hidden');
+            }
+
+            // 5. 회신서 표시 여부 및 내용 ([3단계] 유형별 프리셋 및 자유 문구 실시간 반영)
+            if (state.includeReply) {
+                previewReplySection.classList.remove('hidden');
+                replyConfigPanel.classList.remove('hidden');
+                replyStatusDesc.textContent = '현재 가정통신문에 회신서가 포함되어 있습니다.';
+                btnToggleReply.textContent = '회신서 삭제';
+                btnToggleReply.className = 'px-3 py-1.5 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors cursor-pointer shrink-0';
+
+                const schoolField = getFieldById('schoolName');
+                const eventField = getFieldById('eventName');
+                const deadlineField = getFieldById('deadline');
+                const schoolHtml = (schoolField && schoolField.enabled) ? formatValueHtml(schoolField.value) : '<span class="needs-check">확인필요</span>';
+                const eventHtml = (eventField && eventField.enabled) ? formatValueHtml(eventField.value) : '<span class="needs-check">확인필요</span>';
+                const deadlineHtml = (deadlineField && deadlineField.enabled) ? formatValueHtml(deadlineField.value) : '<span class="needs-check">확인필요</span>';
+
+                previewReplyTitle.innerHTML = formatReplyTemplateHtml(state.reply.titleText, eventHtml);
+                previewReplyTarget.innerHTML = '<strong>학년:</strong> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<strong>반:</strong> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';
+
+                // 선택 항목(참가/동의/희망 여부 등)을 안전한 DOM 요소로 조립
+                previewReplyChoiceRow.textContent = '';
+                const qStrong = document.createElement('strong');
+                qStrong.textContent = `${state.reply.questionLabel || '여부'} :`;
+                previewReplyChoiceRow.appendChild(qStrong);
+
+                if (String(state.reply.option1 || '').trim() !== '') {
+                    const opt1Span = document.createElement('span');
+                    opt1Span.className = 'inline-flex items-center gap-1';
+                    opt1Span.textContent = `□ ${state.reply.option1}`;
+                    previewReplyChoiceRow.appendChild(opt1Span);
+                }
+
+                if (String(state.reply.option2 || '').trim() !== '') {
+                    const opt2Span = document.createElement('span');
+                    opt2Span.className = 'inline-flex items-center gap-1';
+                    opt2Span.textContent = `□ ${state.reply.option2}`;
+                    previewReplyChoiceRow.appendChild(opt2Span);
+                }
+
+                if (state.reply.showReason) {
+                    const reasonSpan = document.createElement('span');
+                    reasonSpan.className = 'text-[11px] text-slate-600';
+                    const reasonTitle = String(state.reply.reasonLabel || '사유').trim();
+                    reasonSpan.textContent = `(${reasonTitle} : __________________________)`;
+                    previewReplyChoiceRow.appendChild(reasonSpan);
+                }
+
+                previewReplyDeadline.innerHTML = `<strong>회신 기한 :</strong> ${deadlineHtml}`;
+                previewReplyStatement.innerHTML = formatReplyTemplateHtml(state.reply.statementText, eventHtml);
+
+                const yearMatch = String(state.sendDate || '').match(/(\d{4})/);
+                previewReplyYear.textContent = yearMatch ? yearMatch[1] : String(currentYear);
+                previewReplyRecipient.innerHTML = `${schoolHtml}장 귀하`;
+            } else {
+                previewReplySection.classList.add('hidden');
+                replyConfigPanel.classList.add('hidden');
+                replyStatusDesc.textContent = '회신서가 삭제되어 본문만 출력됩니다.';
+                btnToggleReply.textContent = '회신서 다시 추가';
+                btnToggleReply.className = 'px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors cursor-pointer shrink-0';
+            }
+
+            if (!skipDraftSave) {
+                scheduleDraftAutoSave();
+            }
+
+            requestAnimationFrame(updatePageEstimate);
+        }
+
+        /* =====================================================================
+         * 10. [2단계 개선] A4 고정 비율 미리보기 스케일링 · 인쇄 배당 · 매수 정밀 추정
+         * ===================================================================== */
+
+        /**
+         * 브라우저 창 너비에 맞춰 A4 용지(718px 고정폭)를 화면에 알맞게 축소 표시하는 함수
+         * - 덕분에 어떤 화면 크기에서도 실제 A4 용지와 동일한 글자 줄바꿈을 보실 수 있습니다.
+         */
+        function syncPaperViewportScale() {
+            const availableWidth = paperViewport.clientWidth;
+            if (!availableWidth) return;
+
+            const scale = Math.min(1, availableWidth / A4_LOGICAL_WIDTH);
+            const rawHeight = newsletterPaper.scrollHeight;
+
+            if (scale < 0.999) {
+                newsletterPaper.style.transform = `scale(${scale.toFixed(4)})`;
+                newsletterPaper.style.marginLeft = '0px';
+                paperViewport.style.height = `${Math.ceil(rawHeight * scale) + 16}px`;
+            } else {
+                newsletterPaper.style.transform = 'none';
+                newsletterPaper.style.marginLeft = 'auto';
+                newsletterPaper.style.marginRight = 'auto';
+                paperViewport.style.height = 'auto';
+            }
+        }
+
+        function applyPrintSettings(options) {
+            const skipDraftSave = Boolean(options && options.skipDraftSave);
+
+            document.body.classList.remove('print-mode-1page', 'print-mode-2page', 'print-mode-auto');
+            document.body.classList.add(`print-mode-${state.printMode}`);
+
+            const selectedFont = FONT_OPTIONS[state.fontId] || FONT_OPTIONS.nanumGothic;
+            newsletterPaper.style.setProperty('--doc-font', selectedFont.family);
+
+            if (state.printMode === '1page') {
+                dynamicPageStyle.textContent = '@page { size: A4 portrait; margin: 7mm 10mm; }';
+            } else {
+                dynamicPageStyle.textContent = '@page { size: A4 portrait; margin: 12mm 15mm; }';
+            }
+
+            const scaleRatio = state.fontScale / 100;
+            newsletterPaper.style.setProperty('--font-scale', String(scaleRatio));
+            fontScaleValue.textContent = `${state.fontScale}%`;
+
+            printModeButtons.forEach((btn) => {
+                const isActive = btn.dataset.printMode === state.printMode;
+                btn.className = isActive
+                    ? 'print-mode-btn px-2.5 py-1 text-xs font-bold rounded-lg bg-indigo-600 text-white shadow-sm transition-all cursor-pointer'
+                    : 'print-mode-btn px-2.5 py-1 text-xs font-semibold rounded-lg text-slate-600 hover:bg-slate-200/70 transition-all cursor-pointer';
+            });
+
+            fontSelectButtons.forEach((btn) => {
+                const isActive = btn.dataset.fontId === state.fontId;
+                btn.className = isActive
+                    ? 'font-select-btn px-2.5 py-1 text-xs font-bold rounded-lg border border-indigo-600 bg-indigo-50 text-indigo-800 shadow-sm transition-all cursor-pointer'
+                    : 'font-select-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-all cursor-pointer';
+            });
+
+            if (!skipDraftSave) {
+                scheduleDraftAutoSave();
+            }
+
+            requestAnimationFrame(updatePageEstimate);
+        }
+
+        function updatePageEstimate() {
+            const singlePageHeight = state.printMode === '1page' ? A4_1PAGE_HEIGHT : A4_NORMAL_HEIGHT;
+            const currentHeight = newsletterPaper.scrollHeight;
+
+            // 내용이 A4 1장 기준선을 넘길 때만 미리보기에 점선 경계선 표시 (2장 배당 모드 제외)
+            if (state.printMode !== '2page' && currentHeight > singlePageHeight + 4) {
+                a4BoundaryLine.style.top = `${singlePageHeight}px`;
+                a4BoundaryLine.classList.remove('hidden');
+            } else {
+                a4BoundaryLine.classList.add('hidden');
+            }
+
+            if (state.printMode === '1page') {
+                if (currentHeight > singlePageHeight) {
+                    const autoZoom = Math.max(0.68, Math.min(1, (singlePageHeight / currentHeight) * 0.97));
+                    newsletterPaper.style.setProperty('--print-auto-zoom', autoZoom.toFixed(3));
+                    const zoomPercent = Math.round(autoZoom * 100);
+                    pageEstimateBadge.textContent = `A4 1장 맞춤 (여백 최적화 · ${zoomPercent}%)`;
+                    pageEstimateBadge.className = 'ml-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
+
+                    if (zoomPercent < 86) {
+                        printAdviceText.textContent = `내용이 많아 1장에 맞추면 글자가 약 ${zoomPercent}%로 작아집니다. 읽기 편한 'A4 2장 배당'을 권장합니다.`;
+                        printAdviceBanner.classList.remove('hidden');
+                    } else {
+                        printAdviceBanner.classList.add('hidden');
+                    }
+                } else {
+                    newsletterPaper.style.setProperty('--print-auto-zoom', '1');
+                    pageEstimateBadge.textContent = 'A4 1장 맞춤 (여백·글자 적정)';
+                    pageEstimateBadge.className = 'ml-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+                    printAdviceBanner.classList.add('hidden');
+                }
+            } else if (state.printMode === '2page') {
+                newsletterPaper.style.setProperty('--print-auto-zoom', '1');
+                pageEstimateBadge.textContent = state.includeReply
+                    ? 'A4 2장 배당 (1쪽 본문 · 2쪽 회신서)'
+                    : 'A4 2장 배당 (여유롭게)';
+                pageEstimateBadge.className = 'ml-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800';
+                printAdviceBanner.classList.add('hidden');
+            } else {
+                newsletterPaper.style.setProperty('--print-auto-zoom', '1');
+                const estimatedPages = Math.max(1, Math.ceil(currentHeight / singlePageHeight));
+                pageEstimateBadge.textContent = `예상: A4 ${estimatedPages}장 (자동)`;
+                pageEstimateBadge.className = 'ml-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700';
+
+                if (estimatedPages >= 2 && state.includeReply) {
+                    printAdviceText.textContent = `내용이 1장을 넘어 ${estimatedPages}장으로 출력됩니다. 'A4 2장 배당'을 선택하면 회신서가 2쪽 상단에 깔끔하게 분리됩니다.`;
+                    printAdviceBanner.classList.remove('hidden');
+                } else {
+                    printAdviceBanner.classList.add('hidden');
+                }
+            }
+
+            // 높이 계산이 끝난 뒤 뷰포트 축소 비율 동기화
+            syncPaperViewportScale();
+        }
+
+        /* =====================================================================
+         * 11. [2단계 개선] 최종본 복사 (최신 Clipboard API 우선 + 구식 폴백)
+         * ===================================================================== */
+
+        function buildPlainTextForCopy() {
+            const currentYear = new Date().getFullYear();
+
+            const titleText = formatValueText(state.title);
+            const subtitleLine = (state.subtitle && state.subtitle.trim() !== '') ? `\n${state.subtitle}` : '';
+            const greetingText = greetingHtmlToPlainText(state.greeting);
+
+            const listFields = state.fields.filter(f => f.enabled && f.id !== 'schoolName');
+            const numberedLines = listFields.map((f, idx) => `${idx + 1}. ${f.label}: ${formatValueText(f.value)}`);
+
+            const schoolField = getFieldById('schoolName');
+            const schoolText = (schoolField && schoolField.enabled) ? formatValueText(schoolField.value) : '확인필요';
+
+            let output = `[${titleText}]${subtitleLine}\n\n`;
+            output += `${greetingText}\n\n`;
+            if (numberedLines.length > 0) {
+                if (state.showBelowHeading) {
+                    output += `- 아 래 -\n`;
+                }
+                output += numberedLines.join('\n') + `\n\n`;
+            }
+            output += `${formatValueText(state.sendDate)}\n`;
+            output += `${schoolText}장`;
+            if (state.promoText && state.promoText.trim() !== '') {
+                output += `\n\n${state.promoText}`;
+            }
+
+            if (state.includeReply) {
+                const eventField = getFieldById('eventName');
+                const deadlineField = getFieldById('deadline');
+                const eventText = (eventField && eventField.enabled) ? formatValueText(eventField.value) : '확인필요';
+                const deadlineText = (deadlineField && deadlineField.enabled) ? formatValueText(deadlineField.value) : '확인필요';
+                const yearMatch = String(state.sendDate || '').match(/(\d{4})/);
+                const replyYearText = yearMatch ? yearMatch[1] : String(currentYear);
+
+                const replyTitleText = formatReplyTemplateText(state.reply.titleText, eventText);
+                const replyStatementText = formatReplyTemplateText(state.reply.statementText, eventText);
+                const choiceParts = [];
+                if (String(state.reply.option1 || '').trim() !== '') choiceParts.push(`□ ${state.reply.option1}`);
+                if (String(state.reply.option2 || '').trim() !== '') choiceParts.push(`□ ${state.reply.option2}`);
+                if (state.reply.showReason) {
+                    choiceParts.push(`(${String(state.reply.reasonLabel || '사유').trim()}: _________________)`);
+                }
+
+                output += `\n\n------------------ ✂ 절 취 선 ------------------\n\n`;
+                output += `${replyTitleText}\n`;
+                output += `학년:       반:       / 학생 성명: _________________\n`;
+                output += `${state.reply.questionLabel || '여부'}: ${choiceParts.join('   ')}\n`;
+                output += `회신 기한: ${deadlineText}\n\n`;
+                output += `${replyStatementText}\n`;
+                output += `${replyYearText}년     월     일\n`;
+                output += `학부모(보호자) 성명: _________________ (인 또는 서명)\n`;
+                output += `${schoolText}장 귀하`;
+            }
+
+            return output;
+        }
+
+        /**
+         * [3단계 신규] 한글(HWP)·MS워드·이메일·웹 게시판에 붙여넣었을 때
+         * 표 테두리, 굵은 글씨, 글자색, 정렬 서식이 그대로 유지되도록 인라인 스타일 HTML을 생성합니다.
+         * - [보안] 학교장 직인 이미지는 포함하지 않으며, 모든 본문은 sanitizeGreetingHtml/escapeHtml로 정제됩니다.
+         */
+        function buildRichHtmlForCopy() {
+            const currentYear = new Date().getFullYear();
+            const selectedFont = FONT_OPTIONS[state.fontId] || FONT_OPTIONS.nanumGothic;
+            const fontFamily = selectedFont.family.replace(/"/g, "'");
+
+            const titleHtml = escapeHtml(formatValueText(state.title));
+            const subtitleHtml = (state.subtitle && state.subtitle.trim() !== '')
+                ? `<div style="font-size:14px; font-weight:700; color:#1e293b; margin-top:4px;">${escapeHtml(state.subtitle)}</div>`
+                : '';
+
+            // 본문 HTML의 표에 외부 붙여넣기용 인라인 테두리 스타일 추가
+            const greetingWrap = document.createElement('div');
+            greetingWrap.innerHTML = isGreetingEmpty(state.greeting)
+                ? '확인필요'
+                : sanitizeGreetingHtml(state.greeting);
+
+            greetingWrap.querySelectorAll('table').forEach((table) => {
+                table.setAttribute('style', 'width:100%; border-collapse:collapse; margin:8px 0; font-size:13px; border:1px solid #334155;');
+                table.querySelectorAll('th').forEach((th) => {
+                    th.setAttribute('style', 'border:1px solid #334155; padding:6px 8px; background-color:#f1f5f9; font-weight:700; text-align:center;');
+                });
+                table.querySelectorAll('td').forEach((td) => {
+                    td.setAttribute('style', 'border:1px solid #334155; padding:6px 8px; text-align:left; vertical-align:middle;');
+                });
+            });
+            greetingWrap.querySelectorAll('img').forEach((img) => {
+                const w = img.style.width || '100%';
+                img.setAttribute('style', `display:block; max-width:100%; width:${w}; height:auto; margin:8px auto;`);
+            });
+
+            const listFields = state.fields.filter(f => f.enabled && f.id !== 'schoolName');
+            let listHtml = '';
+            if (listFields.length > 0) {
+                const belowHeadingHtml = state.showBelowHeading
+                    ? `<div style="text-align:center; font-weight:700; font-size:13px; letter-spacing:0.35em; margin-bottom:8px;">- 아 래 -</div>`
+                    : '';
+                const itemsHtml = listFields.map((f, idx) =>
+                    `<div style="margin-bottom:4px; line-height:1.55;"><strong>${idx + 1}. ${escapeHtml(f.label)}:</strong> ${escapeHtml(formatValueText(f.value))}</div>`
+                ).join('');
+                listHtml = `<div style="margin:14px 0;">${belowHeadingHtml}${itemsHtml}</div>`;
+            }
+
+            const schoolField = getFieldById('schoolName');
+            const schoolText = (schoolField && schoolField.enabled) ? formatValueText(schoolField.value) : '확인필요';
+            const dateText = formatValueText(state.sendDate);
+            const promoHtml = (state.promoText && state.promoText.trim() !== '')
+                ? `<div style="margin-top:8px; font-size:12px; color:#334155; white-space:pre-line;">${escapeHtml(state.promoText)}</div>`
+                : '';
+
+            let replyHtml = '';
+            if (state.includeReply) {
+                const eventField = getFieldById('eventName');
+                const deadlineField = getFieldById('deadline');
+                const eventText = (eventField && eventField.enabled) ? formatValueText(eventField.value) : '확인필요';
+                const deadlineText = (deadlineField && deadlineField.enabled) ? formatValueText(deadlineField.value) : '확인필요';
+                const yearMatch = String(state.sendDate || '').match(/(\d{4})/);
+                const replyYearText = yearMatch ? yearMatch[1] : String(currentYear);
+
+                const replyTitleHtml = escapeHtml(formatReplyTemplateText(state.reply.titleText, eventText));
+                const replyStatementHtml = escapeHtml(formatReplyTemplateText(state.reply.statementText, eventText));
+
+                const choiceParts = [];
+                if (String(state.reply.option1 || '').trim() !== '') {
+                    choiceParts.push(`□ ${escapeHtml(state.reply.option1)}`);
+                }
+                if (String(state.reply.option2 || '').trim() !== '') {
+                    choiceParts.push(`□ ${escapeHtml(state.reply.option2)}`);
+                }
+                if (state.reply.showReason) {
+                    choiceParts.push(`(${escapeHtml(String(state.reply.reasonLabel || '사유').trim())} : ______________________)`);
+                }
+
+                replyHtml = `
+                    <div style="margin:18px 0 12px 0; border-top:2px dashed #64748b; text-align:center; font-size:12px; color:#475569; padding-top:4px;">
+                        ✂ 절 취 선
+                    </div>
+                    <div style="border:2px solid #111111; padding:14px 16px; font-size:13px; line-height:1.65;">
+                        <div style="text-align:center; font-size:15px; font-weight:800; text-decoration:underline; margin-bottom:10px;">
+                            ${replyTitleHtml}
+                        </div>
+                        <div style="border-bottom:1px solid #cbd5e1; padding-bottom:6px; margin-bottom:6px;">
+                            <strong>학년:</strong> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <strong>반:</strong> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; / <strong>학생 성명 :</strong> _____________________
+                        </div>
+                        <div style="margin-bottom:6px;">
+                            <strong>${escapeHtml(state.reply.questionLabel || '여부')} :</strong> &nbsp; ${choiceParts.join(' &nbsp;&nbsp; ')}
+                        </div>
+                        <div style="margin-bottom:6px;">
+                            <strong>회신 기한 :</strong> ${escapeHtml(deadlineText)}
+                        </div>
+                        <div style="text-align:center; font-weight:500; margin:10px 0 6px 0;">
+                            ${replyStatementHtml}
+                        </div>
+                        <div style="text-align:center; margin-bottom:6px;">
+                            ${escapeHtml(replyYearText)}년 &nbsp;&nbsp;&nbsp;&nbsp; 월 &nbsp;&nbsp;&nbsp;&nbsp; 일
+                        </div>
+                        <div style="text-align:right; margin-bottom:6px;">
+                            학부모(보호자) 성명 : _____________________ (인 또는 서명)
+                        </div>
+                        <div style="text-align:left; font-weight:700; font-size:14px;">
+                            ${escapeHtml(schoolText)}장 귀하
+                        </div>
+                    </div>
+                `;
+            }
+
+            return `
+                <div style="font-family:${fontFamily}; color:#111111; font-size:14px; line-height:1.65; max-width:720px;">
+                    <div style="text-align:center; border-bottom:2px solid #1e293b; padding-bottom:10px; margin-bottom:14px;">
+                        <div style="font-size:20px; font-weight:800; color:#111111;">${titleHtml}</div>
+                        ${subtitleHtml}
+                    </div>
+                    <div style="margin-bottom:14px;">${greetingWrap.innerHTML}</div>
+                    ${listHtml}
+                    <div style="text-align:center; margin:18px 0;">
+                        <div style="font-size:13px; margin-bottom:6px;">${escapeHtml(dateText)}</div>
+                        <div style="font-size:17px; font-weight:800; letter-spacing:0.3em;">${escapeHtml(schoolText)}장</div>
+                        ${promoHtml}
+                    </div>
+                    ${replyHtml}
+                </div>
+            `.trim();
+        }
+
+        /**
+         * [3단계 신규] 표와 서식이 유지되는 리치 HTML 클립보드 복사 함수
+         * - 1순위: 최신 ClipboardItem API (text/html + text/plain 동시 저장)
+         * - 2순위: 숨겨진 DOM 영역 선택 후 document.execCommand('copy') 자동 폴백
+         */
+        async function copyRichHtmlToClipboard(html, plainText) {
+            if (navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof ClipboardItem !== 'undefined' && window.isSecureContext) {
+                try {
+                    const htmlBlob = new Blob([html], { type: 'text/html' });
+                    const textBlob = new Blob([plainText], { type: 'text/plain' });
+                    await navigator.clipboard.write([
+                        new ClipboardItem({
+                            'text/html': htmlBlob,
+                            'text/plain': textBlob
+                        })
+                    ]);
+                    return true;
+                } catch (err) {
+                    // 권한 거부 또는 브라우저 제한 시 아래 폴백 실행
+                }
+            }
+
+            const hiddenDiv = document.createElement('div');
+            hiddenDiv.setAttribute('contenteditable', 'true');
+            hiddenDiv.style.position = 'fixed';
+            hiddenDiv.style.left = '-9999px';
+            hiddenDiv.style.top = '0';
+            hiddenDiv.style.opacity = '0';
+            hiddenDiv.innerHTML = html;
+            document.body.appendChild(hiddenDiv);
+
+            const selection = window.getSelection();
+            const range = document.createRange();
+            range.selectNodeContents(hiddenDiv);
+            selection.removeAllRanges();
+            selection.addRange(range);
+
+            let success = false;
+            try {
+                success = document.execCommand('copy');
+            } catch (err) {
+                success = false;
+            }
+            selection.removeAllRanges();
+            document.body.removeChild(hiddenDiv);
+            return success;
+        }
+
+        /**
+         * 최신 표준 Clipboard API를 먼저 시도하고, file:// 또는 iFrame 제한 환경에서는 execCommand로 자동 대체
+         */
+        async function copyToClipboard(text) {
+            if (navigator.clipboard && window.isSecureContext) {
+                try {
+                    await navigator.clipboard.writeText(text);
+                    return true;
+                } catch (err) {
+                    // 권한 거부 시 아래 구식 방식으로 자동 폴백
+                }
+            }
+
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.setAttribute('readonly', '');
+            textarea.style.position = 'fixed';
+            textarea.style.left = '-9999px';
+            document.body.appendChild(textarea);
+            textarea.select();
+
+            let success = false;
+            try {
+                success = document.execCommand('copy');
+            } catch (err) {
+                success = false;
+            }
+            document.body.removeChild(textarea);
+            return success;
+        }
+
+        /* =====================================================================
+         * 12. 입력 이벤트 연결 (100% 실시간 미리보기 동기화)
+         * ===================================================================== */
+
+        toggleBelowHeading.addEventListener('change', (e) => {
+            state.showBelowHeading = e.target.checked;
+            renderPreview();
+        });
+
+        docTitleInput.addEventListener('input', (e) => {
+            state.title = e.target.value;
+            renderPreview();
+        });
+
+        docSubtitleInput.addEventListener('input', (e) => {
+            state.subtitle = e.target.value;
+            renderPreview();
+        });
+
+        title1SizeRange.addEventListener('input', (e) => {
+            state.title1Size = Number(e.target.value);
+            title1SizeValue.textContent = `${state.title1Size}px`;
+            renderPreview();
+        });
+
+        title2SizeRange.addEventListener('input', (e) => {
+            state.title2Size = Number(e.target.value);
+            title2SizeValue.textContent = `${state.title2Size}px`;
+            renderPreview();
+        });
+
+        greetingInput.addEventListener('input', () => {
+            state.greeting = greetingInput.innerHTML;
+            if (selectedInlineImg && !greetingInput.contains(selectedInlineImg)) {
+                clearSelectedInlineImg();
+            }
+            renderPreview();
+        });
+
+        promoInput.addEventListener('input', (e) => {
+            state.promoText = e.target.value;
+            renderPreview();
+        });
+
+        sendDateInput.addEventListener('input', (e) => {
+            state.sendDate = e.target.value;
+            renderPreview();
+        });
+
+        sendDatePicker.addEventListener('change', (e) => {
+            if (!e.target.value) return;
+            const [y, m, d] = e.target.value.split('-');
+            state.sendDate = `${y}년 ${Number(m)}월 ${Number(d)}일`;
+            sendDateInput.value = state.sendDate;
+            renderPreview();
+        });
+
+        btnTodayDate.addEventListener('click', () => {
+            state.sendDate = getTodayFormattedDate();
+            sendDateInput.value = state.sendDate;
+            sendDatePicker.value = '';
+            renderPreview();
+            showToast('오늘 날짜로 설정되었습니다.');
+        });
+
+        /* =====================================================================
+         * 13. 안내 내용 리치 편집창 (이미지 자동압축 삽입 · 크기 조절 · 툴바 · 붙여넣기)
+         * ===================================================================== */
+
+        async function insertGreetingImageFile(file) {
+            if (!file) return;
+            try {
+                // 본문 캡처/첨부 이미지는 가로 최대 1200px, JPEG 품질 86%로 자동 압축
+                const result = await compressImageFile(file, {
+                    maxWidth: 1200,
+                    maxHeight: 1600,
+                    quality: 0.86,
+                    preserveTransparency: false
+                });
+
+                const imgHtml = `<img src="${result.dataUrl}" alt="첨부 이미지" class="newsletter-inline-img" style="width: 100%;"><div><br></div>`;
+                greetingInput.focus();
+                insertHtmlAtCursor(imgHtml);
+                state.greeting = greetingInput.innerHTML;
+                renderPreview();
+
+                if (result.wasCompressed) {
+                    showToast(`이미지가 최적화되어 삽입되었습니다. (${formatBytes(result.originalBytes)} → ${formatBytes(result.compressedBytes)})`);
+                } else {
+                    showToast('이미지가 안내 내용에 삽입되었습니다. (클릭하여 크기 조절 가능)');
+                }
+            } catch (err) {
+                showToast(err.message || '이미지를 삽입할 수 없습니다.');
+            }
+        }
+
+        function clearSelectedInlineImg() {
+            if (selectedInlineImg) {
+                selectedInlineImg.classList.remove('selected-inline-img');
+                selectedInlineImg = null;
+            }
+            inlineImgControlBar.classList.add('hidden');
+        }
+
+        greetingInput.addEventListener('click', (e) => {
+            if (e.target && e.target.tagName === 'IMG' && e.target.classList.contains('newsletter-inline-img')) {
+                clearSelectedInlineImg();
+                selectedInlineImg = e.target;
+                selectedInlineImg.classList.add('selected-inline-img');
+                inlineImgControlBar.classList.remove('hidden');
+            } else {
+                clearSelectedInlineImg();
+            }
+        });
+
+        inlineImgControlBar.querySelectorAll('.inline-img-size-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                if (!selectedInlineImg) return;
+                selectedInlineImg.style.width = btn.dataset.imgWidth;
+                state.greeting = greetingInput.innerHTML;
+                renderPreview();
+                showToast(`이미지 너비가 ${btn.dataset.imgWidth}로 조절되었습니다.`);
+            });
+        });
+
+        btnDeleteInlineImg.addEventListener('click', () => {
+            if (!selectedInlineImg) return;
+            selectedInlineImg.remove();
+            clearSelectedInlineImg();
+            state.greeting = greetingInput.innerHTML;
+            renderPreview();
+            showToast('선택한 이미지가 삭제되었습니다.');
+        });
+
+        greetingImageInput.addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            e.target.value = '';
+            if (file) insertGreetingImageFile(file);
+        });
+
+        function getCurrentTableCell() {
+            const sel = window.getSelection();
+            if (!sel || sel.rangeCount === 0) return null;
+            let node = sel.anchorNode;
+            while (node && node !== greetingInput) {
+                if (node.nodeType === Node.ELEMENT_NODE && (node.tagName === 'TD' || node.tagName === 'TH')) {
+                    return node;
+                }
+                node = node.parentNode;
+            }
+            return null;
+        }
+
+        greetingToolbar.querySelectorAll('.editor-tool-btn').forEach((btn) => {
+            btn.addEventListener('mousedown', (e) => e.preventDefault());
+
+            btn.addEventListener('click', () => {
+                const cmd = btn.dataset.cmd;
+                const val = btn.dataset.val || null;
+                const tableAction = btn.dataset.tableAction;
+
+                greetingInput.focus();
+
+                if (cmd) {
+                    document.execCommand(cmd, false, val);
+                    state.greeting = greetingInput.innerHTML;
+                    renderPreview();
+                    return;
+                }
+
+                if (tableAction === 'insert') {
+                    const tableHtml = `
+                        <table class="newsletter-table">
+                            <tbody>
+                                <tr><th>구분</th><th>내용</th><th>비고</th></tr>
+                                <tr><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>
+                                <tr><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>
+                            </tbody>
+                        </table><div><br></div>`;
+                    insertHtmlAtCursor(tableHtml);
+                    state.greeting = greetingInput.innerHTML;
+                    renderPreview();
+                    showToast('새 표(3×3)가 삽입되었습니다. 칸을 클릭해 직접 입력하세요.');
+                    return;
+                }
+
+                const cell = getCurrentTableCell();
+                if (!cell) {
+                    showToast('먼저 편집할 표의 칸을 클릭해 주세요.');
+                    return;
+                }
+                const row = cell.parentElement;
+                const table = cell.closest('table');
+                if (!row || !table) return;
+
+                if (tableAction === 'addRow') {
+                    const colCount = row.children.length || 1;
+                    const newRow = document.createElement('tr');
+                    for (let i = 0; i < colCount; i++) {
+                        const td = document.createElement('td');
+                        td.innerHTML = '&nbsp;';
+                        newRow.appendChild(td);
+                    }
+                    row.insertAdjacentElement('afterend', newRow);
+                } else if (tableAction === 'addCol') {
+                    const cellIndex = Array.from(row.children).indexOf(cell);
+                    table.querySelectorAll('tr').forEach((tr) => {
+                        const refCell = tr.children[cellIndex] || tr.lastElementChild;
+                        const tagName = (refCell && refCell.tagName === 'TH') ? 'th' : 'td';
+                        const newCell = document.createElement(tagName);
+                        newCell.innerHTML = '&nbsp;';
+                        if (refCell) {
+                            refCell.insertAdjacentElement('afterend', newCell);
+                        } else {
+                            tr.appendChild(newCell);
+                        }
+                    });
+                } else if (tableAction === 'delRow') {
+                    const allRows = table.querySelectorAll('tr');
+                    if (allRows.length <= 1) {
+                        table.remove();
+                    } else {
+                        row.remove();
+                    }
+                } else if (tableAction === 'delCol') {
+                    const cellIndex = Array.from(row.children).indexOf(cell);
+                    const allRows = table.querySelectorAll('tr');
+                    let anyLeft = false;
+                    allRows.forEach((tr) => {
+                        if (tr.children[cellIndex]) {
+                            tr.children[cellIndex].remove();
+                        }
+                        if (tr.children.length > 0) anyLeft = true;
+                    });
+                    if (!anyLeft) table.remove();
+                }
+
+                state.greeting = greetingInput.innerHTML;
+                renderPreview();
+            });
+        });
+
+        greetingInput.addEventListener('paste', (e) => {
+            e.preventDefault();
+            const clipboard = e.clipboardData || window.clipboardData;
+            if (!clipboard) return;
+
+            // 0) 캡처 이미지(Win+Shift+S 등) 감지 시 자동 압축 후 삽입
+            if (clipboard.items) {
+                for (let i = 0; i < clipboard.items.length; i++) {
+                    const item = clipboard.items[i];
+                    if (item.kind === 'file' && item.type.startsWith('image/')) {
+                        const imageFile = item.getAsFile();
+                        if (imageFile) {
+                            insertGreetingImageFile(imageFile);
+                            return;
+                        }
+                    }
+                }
+            }
+
+            const htmlData = clipboard.getData('text/html') || '';
+            const plainData = clipboard.getData('text/plain') || '';
+            const inTableCell = Boolean(getCurrentTableCell());
+
+            if (inTableCell) {
+                insertHtmlAtCursor(textToGreetingHtml(plainData));
+                state.greeting = greetingInput.innerHTML;
+                renderPreview();
+                return;
+            }
+
+            if (htmlData && /<table[\s>]/i.test(htmlData)) {
+                const temp = document.createElement('div');
+                temp.innerHTML = htmlData;
+                if (temp.querySelectorAll('table').length > 0) {
+                    const sanitized = sanitizeGreetingHtml(htmlData);
+                    insertHtmlAtCursor(sanitized + '<div><br></div>');
+                    state.greeting = greetingInput.innerHTML;
+                    renderPreview();
+                    showToast('표가 가정통신문 양식에 맞게 깔끔하게 붙여넣어졌습니다.');
+                    return;
+                }
+            }
+
+            const tsvTableHtml = parseTsvToTableHtml(plainData);
+            if (tsvTableHtml) {
+                insertHtmlAtCursor(tsvTableHtml + '<div><br></div>');
+                state.greeting = greetingInput.innerHTML;
+                renderPreview();
+                showToast('복사한 표 데이터가 가정통신문 표로 변환되었습니다.');
+                return;
+            }
+
+            insertHtmlAtCursor(textToGreetingHtml(plainData));
+            state.greeting = greetingInput.innerHTML;
+            renderPreview();
+        });
+
+        btnAutoGreeting.addEventListener('click', () => {
+            clearSelectedInlineImg();
+            state.greeting = textToGreetingHtml(buildDefaultGreetingText());
+            greetingInput.innerHTML = state.greeting;
+            renderPreview();
+            showToast('기본 인사말 문구가 생성되었습니다.');
+        });
+
+        /* =====================================================================
+         * 14. 항목 추가 · 회신서 토글 · 예시 채우기 · 안전 초기화 모달
+         * ===================================================================== */
+
+        function addNewField() {
+            const label = newFieldLabel.value.trim();
+            if (!label) {
+                showToast('추가할 항목명을 입력해 주세요.');
+                newFieldLabel.focus();
+                return;
+            }
+            state.fields.push({
+                id: 'custom_' + Date.now(),
+                label: label,
+                value: '',
+                enabled: true,
+                isDefault: false,
+                placeholder: `${label} 내용을 입력하세요`
+            });
+            newFieldLabel.value = '';
+            renderFieldInputs();
+            renderPreview();
+            showToast(`'${label}' 항목이 추가되었습니다.`);
+        }
+
+        btnAddField.addEventListener('click', addNewField);
+        newFieldLabel.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                addNewField();
+            }
+        });
+
+        btnToggleReply.addEventListener('click', () => {
+            state.includeReply = !state.includeReply;
+            renderPreview();
+            showToast(state.includeReply ? '회신서가 다시 추가되었습니다.' : '회신서가 삭제되었습니다.');
+        });
+
+        // [3단계 신규] 회신서 유형 프리셋 선택 및 세부 문구 자유 편집 이벤트
+        function setReplyEditorOpen(isOpen) {
+            replyCustomFields.classList.toggle('hidden', !isOpen);
+            btnToggleReplyEditor.textContent = isOpen ? '세부 문구 접기 ▴' : '세부 문구 편집 ▾';
+        }
+
+        btnToggleReplyEditor.addEventListener('click', () => {
+            const isCurrentlyHidden = replyCustomFields.classList.contains('hidden');
+            setReplyEditorOpen(isCurrentlyHidden);
+        });
+
+        replyTypeButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const selectedType = btn.dataset.replyType;
+                if (selectedType === 'custom') {
+                    state.reply.type = 'custom';
+                    syncReplyInputsFromState();
+                    setReplyEditorOpen(true);
+                    renderPreview();
+                    showToast('회신서 문구를 자유롭게 수정할 수 있습니다.');
+                    return;
+                }
+
+                if (Object.prototype.hasOwnProperty.call(REPLY_PRESETS, selectedType)) {
+                    state.reply = createDefaultReplyState(selectedType);
+                    syncReplyInputsFromState();
+                    renderPreview();
+                    showToast(`회신서 유형이 '${REPLY_PRESETS[selectedType].name}'(으)로 변경되었습니다.`);
+                }
+            });
+        });
+
+        function handleCustomReplyInput(updateFn) {
+            updateFn();
+            state.reply.type = 'custom';
+            updateReplyTypeButtonsUI();
+            renderPreview();
+        }
+
+        replyTitleInput.addEventListener('input', (e) => {
+            handleCustomReplyInput(() => { state.reply.titleText = e.target.value; });
+        });
+        replyQuestionInput.addEventListener('input', (e) => {
+            handleCustomReplyInput(() => { state.reply.questionLabel = e.target.value; });
+        });
+        replyOption1Input.addEventListener('input', (e) => {
+            handleCustomReplyInput(() => { state.reply.option1 = e.target.value; });
+        });
+        replyOption2Input.addEventListener('input', (e) => {
+            handleCustomReplyInput(() => { state.reply.option2 = e.target.value; });
+        });
+        replyShowReasonCheckbox.addEventListener('change', (e) => {
+            handleCustomReplyInput(() => { state.reply.showReason = e.target.checked; });
+        });
+        replyReasonLabelInput.addEventListener('input', (e) => {
+            handleCustomReplyInput(() => { state.reply.reasonLabel = e.target.value; });
+        });
+        replyStatementInput.addEventListener('input', (e) => {
+            handleCustomReplyInput(() => { state.reply.statementText = e.target.value; });
+        });
+
+        btnApply.addEventListener('click', () => {
+            state.title = docTitleInput.value;
+            state.subtitle = docSubtitleInput.value;
+            state.greeting = greetingInput.innerHTML;
+            state.sendDate = sendDateInput.value;
+            state.promoText = promoInput.value;
+            renderPreview();
+            showToast('모든 내용이 가정통신문 양식에 정상 반영되었습니다.');
+        });
+
+        btnCopy.addEventListener('click', async () => {
+            renderPreview({ skipDraftSave: true });
+            const plainText = buildPlainTextForCopy();
+            const ok = await copyToClipboard(plainText);
+            showToast(ok ? '일반 텍스트가 복사되었습니다. (알림장·문자 붙여넣기용)' : '복사에 실패했습니다. 다시 시도해 주세요.');
+        });
+
+        btnCopyHtml.addEventListener('click', async () => {
+            renderPreview({ skipDraftSave: true });
+            const richHtml = buildRichHtmlForCopy();
+            const plainText = buildPlainTextForCopy();
+            const ok = await copyRichHtmlToClipboard(richHtml, plainText);
+            showToast(ok ? '표와 서식이 유지된 HTML이 복사되었습니다. (한글·워드·메일에 Ctrl+V)' : '서식 복사에 실패했습니다. 다시 시도해 주세요.');
+        });
+
+        btnPrint.addEventListener('click', () => {
+            renderPreview({ skipDraftSave: true });
+            applyPrintSettings({ skipDraftSave: true });
+            updatePageEstimate();
+            window.print();
+        });
+
+        btnFillSample.addEventListener('click', () => {
+            clearSelectedInlineImg();
+
+            state.title = '2026학년도 2학기 현장체험학습 안내';
+            state.subtitle = '- 학생 안전 수칙 및 준비물 안내 -';
+            state.sendDate = getTodayFormattedDate();
+            state.promoText = '폭력 없는 안전하고 행복한 학교 문화 조성에 함께해 주셔서 감사합니다.';
+            state.includeReply = true;
+            state.reply = createDefaultReplyState('participate');
+            state.showBelowHeading = true;
+
+            docTitleInput.value = state.title;
+            docSubtitleInput.value = state.subtitle;
+            sendDateInput.value = state.sendDate;
+            sendDatePicker.value = '';
+            promoInput.value = state.promoText;
+            toggleBelowHeading.checked = true;
+            syncReplyInputsFromState();
+            setReplyEditorOpen(false);
+
+            const sampleMap = {
+                schoolName: '○○중학교',
+                gradeClass: '1~3학년 전체 학생',
+                eventName: '2026학년도 가을 현장체험학습',
+                dateTime: '2026년 10월 22일(목) 08:30 ~ 16:00',
+                location: '경주 불국사 및 첨성대 일원',
+                supplies: '필기도구, 개인 물병, 편한 운동화, 우천 시 우비',
+                cost: '15,000원 (스쿨뱅킹 출금 예정)',
+                deadline: '2026년 10월 15일(목)까지 담임선생님께 제출'
+            };
+
+            state.fields = INITIAL_FIELDS.map(item => ({
+                ...item,
+                value: Object.prototype.hasOwnProperty.call(sampleMap, item.id) ? sampleMap[item.id] : item.value,
+                enabled: true
+            }));
+
+            state.greeting = textToGreetingHtml(buildDefaultGreetingText());
+            greetingInput.innerHTML = state.greeting;
+
+            renderFieldInputs();
+            renderPreview();
+            showToast('예시 내용이 채워졌습니다.');
+        });
+
+        function executeResetAll() {
+            clearSelectedInlineImg();
+            try {
+                sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+            } catch (e) {}
+
+            state.title = '';
+            state.subtitle = '';
+            state.title1Size = 20;
+            state.title2Size = 14;
+            state.sendDate = getTodayFormattedDate();
+            state.promoText = '';
+            state.includeReply = true;
+            state.reply = createDefaultReplyState('participate');
+            state.showBelowHeading = true;
+            state.fields = INITIAL_FIELDS.map(item => ({ ...item }));
+            state.greeting = textToGreetingHtml(buildDefaultGreetingText());
+
+            docTitleInput.value = '';
+            docSubtitleInput.value = '';
+            title1SizeRange.value = '20';
+            title1SizeValue.textContent = '20px';
+            title2SizeRange.value = '14';
+            title2SizeValue.textContent = '14px';
+            greetingInput.innerHTML = state.greeting;
+            sendDateInput.value = state.sendDate;
+            sendDatePicker.value = '';
+            promoInput.value = '';
+            toggleBelowHeading.checked = true;
+            syncReplyInputsFromState();
+            setReplyEditorOpen(false);
+
+            draftStatusBadge.textContent = '초기화됨';
+            draftStatusBadge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600';
+
+            renderFieldInputs();
+            renderPreview({ skipDraftSave: true });
+            showToast('모든 입력 내용과 임시저장이 초기화되었습니다.');
+        }
+
+        function openResetModal() {
+            confirmResetModal.classList.remove('hidden');
+            btnCancelReset.focus();
+        }
+
+        function closeResetModal() {
+            confirmResetModal.classList.add('hidden');
+        }
+
+        btnResetAll.addEventListener('click', openResetModal);
+        btnCancelReset.addEventListener('click', closeResetModal);
+        btnConfirmReset.addEventListener('click', () => {
+            closeResetModal();
+            executeResetAll();
+        });
+
+        confirmResetModal.addEventListener('click', (e) => {
+            if (e.target === confirmResetModal) closeResetModal();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !confirmResetModal.classList.contains('hidden')) {
+                closeResetModal();
+            }
+        });
+
+        printModeButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                state.printMode = btn.dataset.printMode;
+                applyPrintSettings();
+            });
+        });
+
+        fontSelectButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                state.fontId = btn.dataset.fontId;
+                applyPrintSettings();
+                const fontInfo = FONT_OPTIONS[state.fontId];
+                if (fontInfo) {
+                    showToast(`'${fontInfo.name}' 폰트가 적용되었습니다.`);
+                }
+            });
+        });
+
+        fontScaleRange.addEventListener('input', (e) => {
+            state.fontScale = Number(e.target.value);
+            applyPrintSettings();
+        });
+
+        btnSwitchTo2Page.addEventListener('click', () => {
+            state.printMode = '2page';
+            applyPrintSettings();
+            showToast('A4 2장 배당 모드로 전환되었습니다.');
+        });
+
+        // 창 크기 변경 및 웹폰트 로딩 완료 시 A4 비율과 예상 매수를 정밀 재계산
+        window.addEventListener('resize', () => {
+            requestAnimationFrame(updatePageEstimate);
+        });
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(() => {
+                requestAnimationFrame(updatePageEstimate);
+            });
+        }
+
+        /* =====================================================================
+         * 15. 초기 실행 (페이지가 열릴 때 1회 동작)
+         * ===================================================================== */
+        (function init() {
+            // 1) 저장된 상단 배너 복원
+            try {
+                const savedBanner = localStorage.getItem(BANNER_STORAGE_KEY);
+                if (savedBanner && isSafeRasterImageDataUrl(savedBanner)) {
+                    showCustomBanner(savedBanner);
+                } else {
+                    showDefaultBanner();
+                }
+            } catch (e) {
+                showDefaultBanner();
+            }
+
+            // 2) 직인 복원 (개인 PC 기억 또는 현재 탭 임시)
+            try {
+                const persistedSeal = localStorage.getItem(SEAL_STORAGE_KEY);
+                const sessionSeal = sessionStorage.getItem(SEAL_STORAGE_KEY);
+
+                if (persistedSeal && isSafeRasterImageDataUrl(persistedSeal)) {
+                    state.sealDataUrl = persistedSeal;
+                    state.rememberSeal = true;
+                } else if (sessionSeal && isSafeRasterImageDataUrl(sessionSeal)) {
+                    state.sealDataUrl = sessionSeal;
+                    state.rememberSeal = false;
+                }
+            } catch (e) {}
+
+            updateSealUI();
+
+            // 3) 현재 탭에 임시저장(sessionStorage)된 작성 내용이 있으면 자동 복원 (새로고침 보호)
+            let restoredFromDraft = false;
+            try {
+                const savedDraft = sessionStorage.getItem(DRAFT_STORAGE_KEY);
+                if (savedDraft) {
+                    const parsedDraft = JSON.parse(savedDraft);
+                    applyLoadedDocument(parsedDraft);
+                    restoredFromDraft = true;
+                    draftStatusBadge.textContent = '이전 작성 내용 복원됨';
+                    draftStatusBadge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200';
+                }
+            } catch (e) {
+                restoredFromDraft = false;
+            }
+
+            if (!restoredFromDraft) {
+                state.greeting = textToGreetingHtml(buildDefaultGreetingText());
+                greetingInput.innerHTML = state.greeting;
+                sendDateInput.value = state.sendDate;
+                syncReplyInputsFromState();
+                renderFieldInputs();
+                renderPreview({ skipDraftSave: true });
+                applyPrintSettings({ skipDraftSave: true });
+            }
+        })();
+    </script>
+</body>
+</html>
